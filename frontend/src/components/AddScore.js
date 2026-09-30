@@ -35,7 +35,7 @@ export default function AddScore({ players, onAddScore }) {
     setDateError('');
 
     setIsSubmitting(true);
-    await onAddScore({ id: Date.now().toString(), playerId: pId, score: scoreNum, date: finalDate });
+    await onAddScore({ playerId: pId, score: scoreNum, date: finalDate });
     setVal('');
     setIsSubmitting(false);
   };

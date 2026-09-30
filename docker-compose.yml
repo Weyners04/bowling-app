@@ -5,6 +5,11 @@ services:
     build: ./backend
     container_name: bowling-backend
     restart: always
+    environment:
+      - ADMIN_CODE=${ADMIN_CODE:-}
+      - LEGACY_GROUP_NAME=${LEGACY_GROUP_NAME:-}
+      - LEGACY_GROUP_EMOJI=${LEGACY_GROUP_EMOJI:-}
+      - LEGACY_GROUP_CODE=${LEGACY_GROUP_CODE:-}
     volumes:
       - ./backend/data:/app/data
     ports:

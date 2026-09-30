@@ -18,6 +18,8 @@ export const colorHexMap = {
 
 export const EMOJIS = ['👤', '🐱', '🦁', '🤖', '⭐', '🔥', '👑', '⚡', '🎳'];
 
+export const GROUP_EMOJIS = ['🎳', '🏆', '🍻', '🎉', '🏠', '💼', '🚀', '🌟', '💻'];
+
 export const COLORS = [
   { n: 'Bleu',   c: 'blue' },
   { n: 'Rouge',  c: 'red' },

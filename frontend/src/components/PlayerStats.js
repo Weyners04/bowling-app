@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { ChevronLeft, Trash2 } from 'lucide-react';
 import { colorHexMap } from '../constants';
 
-export default function PlayerStats({ player, scores, onBack, onDeleteScore }) {
+export default function PlayerStats({ player, scores, canEdit, onBack, onDeleteScore }) {
   const pScores = useMemo(() =>
     scores.filter(s => s.playerId === player.id)
           .sort((a, b) => new Date(b.date) - new Date(a.date))
@@ -88,12 +88,14 @@ export default function PlayerStats({ player, scores, onBack, onDeleteScore }) {
                     </span>
                   </div>
                 </div>
-                <button
-                  onClick={() => onDeleteScore(s.id)}
-                  className="text-slate-700 hover:text-rose-500 p-2 transition-colors active:scale-90"
-                >
-                  <Trash2 size={16} />
-                </button>
+                {canEdit && (
+                  <button
+                    onClick={() => onDeleteScore(s.id)}
+                    className="text-slate-700 hover:text-rose-500 p-2 transition-colors active:scale-90"
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                )}
               </div>
             );
           })}

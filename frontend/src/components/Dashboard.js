@@ -13,7 +13,7 @@ const PERIODS = [
   { val: 'trimestre', label: '3 mois' },
 ];
 
-export default function Dashboard({ players, scores, onSelectPlayer, onDeleteScore }) {
+export default function Dashboard({ players, scores, canEdit, onSelectPlayer, onDeleteScore }) {
   const [period, setPeriod] = useState('global');
 
   const filteredScores = useMemo(() => {
@@ -192,12 +192,14 @@ export default function Dashboard({ players, scores, onSelectPlayer, onDeleteSco
                 </div>
                 <div className="flex items-center gap-4">
                   <span className="font-mono font-bold text-slate-400">{s.score}</span>
-                  <button
-                    onClick={e => { e.stopPropagation(); onDeleteScore(s.id); }}
-                    className="text-slate-700 hover:text-rose-500 transition-colors"
-                  >
-                    <Trash2 size={14} />
-                  </button>
+                  {canEdit && (
+                    <button
+                      onClick={e => { e.stopPropagation(); onDeleteScore(s.id); }}
+                      className="text-slate-700 hover:text-rose-500 transition-colors"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  )}
                 </div>
               </div>
             );

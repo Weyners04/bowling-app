@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { tailwindColorMap, EMOJIS, COLORS } from '../constants';
 
-export default function Players({ players, onAddPlayer, onDeletePlayer }) {
+export default function Players({ players, canEdit, onAddPlayer, onDeletePlayer }) {
   const [n, setN] = useState('');
   const [em, setEm] = useState('👤');
   const [col, setCol] = useState('blue');
@@ -15,7 +15,7 @@ export default function Players({ players, onAddPlayer, onDeletePlayer }) {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300 max-w-md mx-auto">
-      <div className="bg-slate-800 p-6 rounded-3xl border border-slate-700 shadow-xl">
+      {canEdit && <div className="bg-slate-800 p-6 rounded-3xl border border-slate-700 shadow-xl">
         <h2 className="text-xl font-black mb-6 uppercase tracking-tight">Nouveau Profil</h2>
         <div className="space-y-6">
           <input
@@ -57,7 +57,7 @@ export default function Players({ players, onAddPlayer, onDeletePlayer }) {
             Créer
           </button>
         </div>
-      </div>
+      </div>}
       <div className="grid gap-2">
         {players.map(p => (
           <div key={p.id} className="flex justify-between items-center bg-slate-800/50 p-4 rounded-2xl border border-slate-800">
@@ -66,9 +66,11 @@ export default function Players({ players, onAddPlayer, onDeletePlayer }) {
               <span className="font-black text-lg">{p.name}</span>
               <div className={`w-3 h-3 rounded-full ${tailwindColorMap[p.color]}`}></div>
             </div>
-            <button onClick={() => onDeletePlayer(p.id)} className="text-slate-700 hover:text-rose-500 p-2 transition-colors">
-              <Trash2 size={20} />
-            </button>
+            {canEdit && (
+              <button onClick={() => onDeletePlayer(p.id)} className="text-slate-700 hover:text-rose-500 p-2 transition-colors">
+                <Trash2 size={20} />
+              </button>
+            )}
           </div>
         ))}
       </div>
