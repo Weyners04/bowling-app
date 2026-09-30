@@ -1,3 +1,8 @@
 node_modules/
 *.db-shm
 *.db-wal
+.env
+
+# Données : jamais dans Git
+backend/data/
+backups/
