@@ -65,8 +65,14 @@ export default function PlayerStats({ player, scores, canEdit, onBack, onDeleteS
           </div>
           <div className="grid grid-cols-2 gap-3">
             {[
-              { lab: 'Strikes', val: `${detail.strikePct ?? 0} %`, sub: `${detail.strikesPerGame} par partie`, pct: detail.strikePct, col: '#fcd34d' },
-              { lab: 'Spares', val: detail.sparePct === null ? '–' : `${detail.sparePct} %`, sub: 'des quilles restantes abattues', pct: detail.sparePct, col: '#22d3ee' },
+              {
+                lab: 'Strikes', val: `${detail.strikePct ?? 0} %`, pct: detail.strikePct, col: '#fcd34d',
+                sub: `${detail.strikes} strike${detail.strikes > 1 ? 's' : ''} sur ${detail.racks} lancers à 10 quilles`,
+              },
+              {
+                lab: 'Spares', val: detail.sparePct === null ? '–' : `${detail.sparePct} %`, pct: detail.sparePct, col: '#22d3ee',
+                sub: `${detail.spares} spare${detail.spares > 1 ? 's' : ''} réussi${detail.spares > 1 ? 's' : ''} sur ${detail.spareChances} occasion${detail.spareChances > 1 ? 's' : ''}`,
+              },
             ].map(c => (
               <div key={c.lab} className="bg-slate-900 p-3 rounded-2xl">
                 <p className="text-[8px] font-black text-slate-500 uppercase">{c.lab}</p>

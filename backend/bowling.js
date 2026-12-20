@@ -204,6 +204,10 @@ function summarizeGames(games) {
   const pct = (n, d) => (d ? Math.round((n / d) * 100) : null);
   return {
     games: t.games,
+    strikes: t.strikes,
+    racks: t.racks,
+    spares: t.spares,
+    spareChances: t.spareChances,
     strikePct: pct(t.strikes, t.racks),
     sparePct: pct(t.spares, t.spareChances),
     strikesPerGame: Math.round((t.strikes / t.games) * 10) / 10,
