@@ -2,12 +2,17 @@ import { useState } from 'react';
 import { Plus, X, Delete } from 'lucide-react';
 import {
   FRAME_COUNT, emptyGame, pinsStanding, rollsNeeded, isFrameComplete, isGameComplete,
-  frameTotals, rollSymbol, gameStats,
+  frameTotals, rollSymbol, gameStats, isSplitPossible,
 } from '../bowling';
 import { useGameDate, GameDateControls } from './GameDate';
 
 let nextKey = 1;
-const newRow = (playerId = '') => ({ key: nextKey++, playerId, frames: emptyGame() });
+const newRow = (playerId = '') => ({ key: nextKey++, playerId, frames: emptyGame(), splits: [] });
+
+const hasSplit = (splits, f, r) => splits.some(([sf, sr]) => sf === f && sr === r);
+
+// Après une modification des lancers, on oublie les splits devenus impossibles
+const cleanSplits = (splits, frames) => splits.filter(([f, r]) => isSplitPossible(frames[f], r));
 
 const LAST = FRAME_COUNT - 1;
 
@@ -38,9 +43,16 @@ function nextEmptySlot(frames, f) {
 export default function ScoreSheet({ players, onAddScores }) {
   const [rows, setRows] = useState(() => [newRow()]);
   // Case sélectionnée : { row, f, r }
-  const [sel, setSel] = useState({ row: 0, f: 0, r: 0 });
+  const [sel, setSelState] = useState({ row: 0, f: 0, r: 0 });
+  // Bouton Split enclenché : le lancer sélectionné laisse (ou a laissé) un split
+  const [splitOn, setSplitOn] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const gameDate = useGameDate();
+
+  const select = (next, rowsNow = rows) => {
+    setSelState(next);
+    setSplitOn(!!next && !!rowsNow[next.row] && hasSplit(rowsNow[next.row].splits, next.f, next.r));
+  };
 
   const updateRow = (i, fields) => setRows(rs => rs.map((row, j) => (j === i ? { ...row, ...fields } : row)));
 
@@ -48,24 +60,27 @@ export default function ScoreSheet({ players, onAddScores }) {
     const used = new Set(rows.map(r => r.playerId));
     const free = players.find(p => !used.has(p.id));
     setRows(rs => [...rs, newRow(free ? free.id : '')]);
-    setSel({ row: rows.length, f: 0, r: 0 });
+    select({ row: rows.length, f: 0, r: 0 }, [...rows, newRow()]);
   };
 
   const removeRow = (i) => {
     setRows(rs => rs.filter((_, j) => j !== i));
-    setSel(null);
+    select(null);
   };
 
   const enter = (value) => {
     if (!sel) return;
     const { row, f, r } = sel;
     const frames = rows[row].frames.map((fr, g) => (g === f ? setRoll(fr, f, r, value) : fr));
-    updateRow(row, { frames });
+    let splits = cleanSplits(rows[row].splits, frames).filter(([sf, sr]) => !(sf === f && sr === r));
+    if (splitOn && isSplitPossible(frames[f], r)) splits = [...splits, [f, r]];
+    const rowsNow = rows.map((rw, j) => (j === row ? { ...rw, frames, splits } : rw));
+    setRows(rowsNow);
     // On avance dans la frame, sinon à la première case vide suivante de ce joueur
-    if (r + 1 < rollsNeeded(frames[f], f)) setSel({ row, f, r: r + 1 });
+    if (r + 1 < rollsNeeded(frames[f], f)) select({ row, f, r: r + 1 }, rowsNow);
     else {
       const next = nextEmptySlot(frames, f + 1);
-      setSel(next ? { row, ...next } : null);
+      select(next ? { row, ...next } : null, rowsNow);
     }
   };
 
@@ -73,7 +88,21 @@ export default function ScoreSheet({ players, onAddScores }) {
     if (!sel) return;
     const { row, f, r } = sel;
     const frames = rows[row].frames.map((fr, g) => (g === f ? fr.slice(0, r) : fr));
-    updateRow(row, { frames });
+    updateRow(row, { frames, splits: cleanSplits(rows[row].splits, frames) });
+    setSplitOn(false);
+  };
+
+  // Sur une case déjà remplie, le bouton marque ou retire le split ; sur une case vide, il vaut pour le prochain chiffre
+  const toggleSplit = () => {
+    if (!sel) return;
+    const { row, f, r } = sel;
+    const { frames, splits } = rows[row];
+    const on = !splitOn;
+    setSplitOn(on);
+    if (isSplitPossible(frames[f], r)) {
+      const others = splits.filter(([sf, sr]) => !(sf === f && sr === r));
+      updateRow(row, { splits: on ? [...others, [f, r]] : others });
+    }
   };
 
   // Touches proposées pour la case sélectionnée
@@ -84,6 +113,8 @@ export default function ScoreSheet({ players, onAddScores }) {
     keys = Array.from({ length: standing }, (_, n) => ({ label: n === 0 ? '-' : String(n), value: n }));
     keys.push(standing === 10 ? { label: 'X', value: 10 } : { label: '/', value: standing });
   }
+  // Un split n'est possible que sur un lancer fait face aux 10 quilles
+  const canSplit = !!sel && !!rows[sel.row] && pinsStanding(rows[sel.row].frames[sel.f].slice(0, sel.r)) === 10;
 
   const usedIds = rows.map(r => r.playerId);
   const complete = rows.filter(r => isGameComplete(r.frames));
@@ -100,12 +131,12 @@ export default function ScoreSheet({ players, onAddScores }) {
     const date = gameDate.resolve();
     if (!date) return;
     setIsSubmitting(true);
-    const ok = await onAddScores(rows.map(r => ({ playerId: r.playerId, frames: r.frames, date })));
+    const ok = await onAddScores(rows.map(r => ({ playerId: r.playerId, frames: r.frames, splits: r.splits, date })));
     setIsSubmitting(false);
     if (ok) {
       // On garde les mêmes joueurs pour la partie suivante
       setRows(rs => rs.map(r => newRow(r.playerId)));
-      setSel({ row: 0, f: 0, r: 0 });
+      select({ row: 0, f: 0, r: 0 }, []);
     }
   };
 
@@ -160,12 +191,16 @@ export default function ScoreSheet({ players, onAddScores }) {
                                 <button
                                   key={r}
                                   disabled={!can}
-                                  onClick={() => setSel({ row: i, f, r })}
+                                  onClick={() => select({ row: i, f, r })}
                                   className={`w-5 h-6 text-xs font-black border-l border-b border-slate-600 first:border-l-0 ${
                                     isSel ? 'bg-cyan-500 text-slate-950' : can ? 'hover:bg-slate-700' : 'text-slate-400'
                                   } ${rollSymbol(frame, r) === 'X' ? 'text-amber-300' : ''}`}
                                 >
-                                  {rollSymbol(frame, r)}
+                                  {hasSplit(row.splits, f, r) ? (
+                                    <span className={`inline-flex w-4 h-4 items-center justify-center rounded-full ring-1 ${isSel ? 'ring-slate-950' : 'ring-rose-400 text-rose-300'}`}>
+                                      {rollSymbol(frame, r)}
+                                    </span>
+                                  ) : rollSymbol(frame, r)}
                                 </button>
                               );
                             })}
@@ -217,6 +252,17 @@ export default function ScoreSheet({ players, onAddScores }) {
             <button onClick={clearSelected} className="p-2.5 rounded-xl bg-slate-800 hover:bg-rose-900 text-slate-400 flex items-center justify-center" aria-label="Effacer">
               <Delete size={18} />
             </button>
+            {canSplit && (
+              <button
+                onClick={toggleSplit}
+                aria-pressed={splitOn}
+                className={`col-span-2 p-2.5 rounded-xl font-black text-sm uppercase active:scale-95 transition-all ${
+                  splitOn ? 'bg-rose-500 text-white' : 'bg-slate-800 text-rose-300 hover:bg-slate-700'
+                }`}
+              >
+                Split
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -224,12 +270,13 @@ export default function ScoreSheet({ players, onAddScores }) {
       {complete.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {complete.map(r => {
-            const st = gameStats(r.frames);
+            const st = gameStats(r.frames, r.splits);
             const p = players.find(pl => pl.id === r.playerId);
             return (
               <span key={r.key} className="text-[10px] font-bold text-slate-400 bg-slate-900 px-2 py-1 rounded-lg">
                 {p ? p.name : '?'} : {st.strikes} strike{st.strikes > 1 ? 's' : ''} · {st.spares} spare{st.spares > 1 ? 's' : ''}
                 {st.bestStreak > 1 ? ` · série de ${st.bestStreak}` : ''}
+                {st.splits > 0 ? ` · ${st.splitsConverted}/${st.splits} split${st.splits > 1 ? 's' : ''} converti${st.splitsConverted > 1 ? 's' : ''}` : ''}
               </span>
             );
           })}

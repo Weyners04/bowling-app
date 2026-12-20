@@ -53,6 +53,10 @@ const scoreColumns = db.prepare("PRAGMA table_info(scores)").all().map(c => c.na
 if (!scoreColumns.includes('frames')) {
   db.exec("ALTER TABLE scores ADD COLUMN frames TEXT");
 }
+// Lancers ayant laissé un split (JSON, liste de [frame, lancer]), avec le détail des frames
+if (!scoreColumns.includes('splits')) {
+  db.exec("ALTER TABLE scores ADD COLUMN splits TEXT");
+}
 
 function newId() {
   return crypto.randomBytes(6).toString('base64url');

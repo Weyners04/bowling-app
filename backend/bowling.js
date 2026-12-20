@@ -100,8 +100,33 @@ function rollSymbol(frame, r) {
   return String(x);
 }
 
-// Strikes, spares et plus longue série de strikes d'une partie complète
-function gameStats(frames) {
+// Un split se marque sur un lancer fait sur un jeu complet (10 quilles debout)
+// qui a fait tomber la quille de tête en laissant au moins 2 quilles : de 1 à 8 quilles tombées.
+// Les splits d'une partie sont une liste de [frame, lancer].
+function isSplitPossible(frame, r) {
+  const x = frame[r];
+  return x !== undefined && x >= 1 && x <= 8 && pinsStanding(frame.slice(0, r)) === 10;
+}
+
+function isValidSplits(splits, frames) {
+  if (!Array.isArray(splits) || splits.length > 21) return false;
+  const seen = new Set();
+  return splits.every((s) => {
+    if (!Array.isArray(s) || s.length !== 2 || !Number.isInteger(s[0]) || !Number.isInteger(s[1])) return false;
+    const [f, r] = s;
+    if (f < 0 || f >= FRAME_COUNT || seen.has(`${f}-${r}`)) return false;
+    seen.add(`${f}-${r}`);
+    return isSplitPossible(frames[f], r);
+  });
+}
+
+// Converti si le lancer suivant fait tomber toutes les quilles restantes (spare)
+function isSplitConverted(frame, r) {
+  return frame[r + 1] !== undefined && frame[r] + frame[r + 1] === 10;
+}
+
+// Strikes, spares, plus longue série de strikes et splits d'une partie complète
+function gameStats(frames, splits = []) {
   let strikes = 0, spares = 0, streak = 0, bestStreak = 0;
   frames.forEach((frame) => {
     let standing = 10;
@@ -118,10 +143,13 @@ function gameStats(frames) {
       if (standing === 0) standing = 10;
     });
   });
-  return { strikes, spares, bestStreak };
+  const splitCount = splits.length;
+  const splitsConverted = splits.filter(([f, r]) => isSplitConverted(frames[f], r)).length;
+  return { strikes, spares, bestStreak, splits: splitCount, splitsConverted };
 }
 
 module.exports = {
   FRAME_COUNT, emptyGame, pinsStanding, rollsNeeded, isFrameComplete, isGameComplete,
-  isValidGame, frameTotals, gameScore, rollSymbol, gameStats,
+  isValidGame, frameTotals, gameScore, rollSymbol, isSplitPossible, isValidSplits,
+  isSplitConverted, gameStats,
 };
