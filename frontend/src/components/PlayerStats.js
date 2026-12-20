@@ -86,6 +86,7 @@ export default function PlayerStats({ player, scores, canEdit, onBack, onDeleteS
           </div>
           <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
             {[
+              ['Strikes par partie', `${detail.strikesPerGame} en moyenne`],
               ['Meilleure série', `${detail.bestStreak} strike${detail.bestStreak > 1 ? 's' : ''}`],
               ['Tours sans strike ni spare', `${detail.openPerGame} par partie`],
               ['Quilles au 1er lancer', `${detail.firstBallAvg} en moyenne`],
