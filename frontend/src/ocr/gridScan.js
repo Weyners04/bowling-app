@@ -41,24 +41,32 @@ function makeCanvas(w, h) {
   return c;
 }
 
-// Renvoie { W, H, rgb } : la grille redressée, CELL pixels par case
-function rectify(image, quad, rows) {
+// Pixels de la photo, réduite si elle est très grande
+function loadPixels(image) {
   const scale = Math.min(1, 2400 / Math.max(image.width, image.height));
   const sw = Math.round(image.width * scale);
   const sh = Math.round(image.height * scale);
-  const src = makeCanvas(sw, sh).getContext('2d', { willReadFrequently: true });
-  src.drawImage(image, 0, 0, sw, sh);
-  const { data } = src.getImageData(0, 0, sw, sh);
+  const ctx = makeCanvas(sw, sh).getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(image, 0, 0, sw, sh);
+  return { data: ctx.getImageData(0, 0, sw, sh).data, sw, sh, scale };
+}
 
-  const W = FRAME_COUNT * CELL;
-  const H = rows * CELL;
-  const [a, b, c, d, e, f, g, h] = homography(W, H, quad.map(([x, y]) => [x * scale, y * scale]));
+const project = ([a, b, c, d, e, f, g, h], x, y) => {
+  const den = g * x + h * y + 1;
+  return [(a * x + b * y + c) / den, (d * x + e * y + f) / den];
+};
+
+// Renvoie { W, H, rgb } : la grille redressée, CELL pixels par case, avec une marge
+// éventuelle (en pixels redressés) tout autour.
+function rectify(src, quad, rows, margin = 0) {
+  const { data, sw, sh, scale } = src;
+  const W = FRAME_COUNT * CELL + 2 * margin;
+  const H = rows * CELL + 2 * margin;
+  const hm = homography(FRAME_COUNT * CELL, rows * CELL, quad.map(([x, y]) => [x * scale, y * scale]));
   const rgb = new Uint8ClampedArray(W * H * 3);
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
-      const den = g * x + h * y + 1;
-      const u = (a * x + b * y + c) / den;
-      const v = (d * x + e * y + f) / den;
+      const [u, v] = project(hm, x - margin, y - margin);
       const x0 = Math.max(0, Math.min(sw - 2, Math.floor(u)));
       const y0 = Math.max(0, Math.min(sh - 2, Math.floor(v)));
       const fx = Math.max(0, Math.min(1, u - x0));
@@ -73,6 +81,70 @@ function rectify(image, quad, rows) {
     }
   }
   return { W, H, rgb };
+}
+
+// Recale les coins placés à la main sur les vraies séparations des cases : on cherche
+// les 11 traits verticaux (bords des tours) et les traits horizontaux (bords des lignes
+// de joueurs) régulièrement espacés qui suivent le mieux les contours de la photo.
+function refineQuad(src, quad, rows) {
+  const m = Math.round(CELL * 0.5);
+  const g = rectify(src, quad, rows, m);
+  const lum = new Float32Array(g.W * g.H);
+  for (let i = 0; i < g.W * g.H; i++) lum[i] = 0.299 * g.rgb[i * 3] + 0.587 * g.rgb[i * 3 + 1] + 0.114 * g.rgb[i * 3 + 2];
+  const W = FRAME_COUNT * CELL;
+  const H = rows * CELL;
+
+  // Profils : nombre de pixels de contour par colonne (traits verticaux), pris sur une
+  // bande de lignes, ou par ligne (traits horizontaux), pris sur une bande de colonnes
+  const colProfile = (y0, y1) => {
+    const prof = new Float32Array(g.W);
+    for (let y = y0; y < y1; y++) {
+      for (let x = 1; x < g.W - 1; x++) if (Math.abs(lum[y * g.W + x + 1] - lum[y * g.W + x - 1]) > 30) prof[x] += 1;
+    }
+    return prof;
+  };
+  const rowProfile = (x0, x1) => {
+    const prof = new Float32Array(g.H);
+    for (let y = 1; y < g.H - 1; y++) {
+      for (let x = x0; x < x1; x++) if (Math.abs(lum[(y + 1) * g.W + x] - lum[(y - 1) * g.W + x]) > 30) prof[y] += 1;
+    }
+    return prof;
+  };
+  const near = (prof, p) => {
+    const i = Math.round(p);
+    let best = 0;
+    for (let k = i - 2; k <= i + 2; k++) if (k >= 0 && k < prof.length && prof[k] > best) best = prof[k];
+    return best;
+  };
+  // Meilleure paire (début, fin) d'une suite de n+1 traits régulièrement espacés
+  const fit = (prof, start, end, n) => {
+    const score = (a, b) => {
+      let sum = 0;
+      for (let k = 0; k <= n; k++) sum += near(prof, a + ((b - a) * k) / n);
+      return sum;
+    };
+    const base = score(start, end);
+    const range = Math.round(CELL * 0.45);
+    let best = { a: start, b: end, s: base };
+    for (let a = start - range; a <= start + range; a += 1) {
+      for (let b = end - range; b <= end + range; b += 1) {
+        const sc = score(a, b);
+        if (sc > best.s) best = { a, b, s: sc };
+      }
+    }
+    // On ne bouge que si les traits trouvés sont nettement mieux marqués
+    return best.s > base * 1.1 ? best : { a: start, b: end };
+  };
+  // Haut et bas, gauche et droite sont recalés séparément : un coin peut être décalé seul
+  const half = (n) => Math.max(1, Math.floor(n / 2));
+  const top = fit(colProfile(m, m + half(rows) * CELL), m, m + W, FRAME_COUNT);
+  const bottom = fit(colProfile(m + (rows - half(rows)) * CELL, m + H), m, m + W, FRAME_COUNT);
+  const left = fit(rowProfile(m, m + 5 * CELL), m, m + H, rows);
+  const right = fit(rowProfile(m + 5 * CELL, m + W), m, m + H, rows);
+
+  const hm = homography(W, H, quad);
+  const corner = (px, py) => project(hm, px - m, py - m);
+  return [corner(top.a, left.a), corner(top.b, right.a), corner(bottom.b, right.b), corner(bottom.a, left.b)];
 }
 
 // Seuil d'Otsu sur un histogramme de 256 valeurs
@@ -214,15 +286,37 @@ function rowStrips(grid, row, lightText) {
     ctx.fillRect(0, 0, c.width, c.height);
     strips[kind] = { canvas: c, ctx, img: ctx.getImageData(0, 0, c.width, c.height) };
   }
-  for (const comp of components(ink, w, h)) {
+  const keep = (comp) => {
     const cw = comp.x1 - comp.x0 + 1;
     const ch = comp.y1 - comp.y0 + 1;
-    if (comp.n < 15) continue;
-    if (ch > h * 0.8 || cw > CELL * 0.9) continue; // trait ou tache
+    if (comp.n < 15) return false;
+    if (ch > h * 0.8 || cw > CELL * 0.9) return false; // trait ou tache
     const nearBorder = Math.min(comp.x0 % CELL, CELL - (comp.x1 % CELL)) < 12;
-    if (cw <= 6 && ch > h * 0.2 && nearBorder) continue; // morceau de bordure verticale
-    if (ch < h * 0.06 && cw < CELL * 0.06) continue; // poussière
-    if (ch < h * 0.08 && (comp.y0 <= 6 || comp.y1 >= h - 7)) continue; // reste de bordure horizontale
+    if (cw <= 6 && ch > h * 0.2 && nearBorder) return false; // morceau de bordure verticale
+    if (ch < h * 0.06 && cw < CELL * 0.06) return false; // poussière
+    if (ch < h * 0.08 && (comp.y0 <= 6 || comp.y1 >= h - 7)) return false; // reste de bordure horizontale
+    return true;
+  };
+  const kept = components(ink, w, h).filter(keep);
+
+  // Chiffres en couleur vive (un split s'affiche souvent en rouge) : invisibles pour le seuil
+  // de clarté sur certains écrans. On les ajoute s'ils ne recouvrent aucun caractère déjà trouvé
+  // (un rond rouge autour d'un chiffre blanc reste ainsi ignoré).
+  const red = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = ((row * CELL + y) * grid.W + x) * 3;
+      const r = grid.rgb[i];
+      red[y * w + x] = r > 120 && r - Math.max(grid.rgb[i + 1], grid.rgb[i + 2]) > 60 ? 1 : 0;
+    }
+  }
+  const overlaps = (a, b) => a.x0 <= b.x1 + 2 && b.x0 <= a.x1 + 2 && a.y0 <= b.y1 + 2 && b.y0 <= a.y1 + 2;
+  for (const comp of components(red, w, h)) {
+    const ch = comp.y1 - comp.y0 + 1;
+    if (keep(comp) && ch > h * 0.2 && !kept.some((k) => overlaps(k, comp))) kept.push(comp);
+  }
+
+  for (const comp of kept) {
     const cy = (comp.y0 + comp.y1) / 2;
     const kind = cy < h / 2 ? 'marks' : 'totals';
     const s = strips[kind];
@@ -311,7 +405,8 @@ async function readRow(worker, grid, row, lightText) {
       const k = Math.min(slotCount - 1, Math.floor(((s.cx - f * CELL) / CELL) * slotCount));
       if (!slots[k]) slots[k] = ch;
     }
-    observations.push({ slots });
+    const seq = inCell.map((sym) => normalize(sym.text)).filter(Boolean);
+    observations.push({ slots, seq });
     const digits = nums.filter((s) => s.cx >= f * CELL && s.cx < (f + 1) * CELL).map((s) => s.text.replace(/\D/g, '')).join('');
     const n = digits && digits.length <= 3 ? Number(digits) : null;
     totals.push(n !== null && n <= 300 ? n : null);
@@ -323,7 +418,8 @@ async function readRow(worker, grid, row, lightText) {
 // (haut-gauche, haut-droite, bas-droite, bas-gauche) ; rows : nombre de joueurs.
 export async function scanGrid(image, quad, rows, { tesseract, paths, onProgress = () => {} }) {
   onProgress('Redressement de la photo', 0.05);
-  const grid = rectify(image, quad, rows);
+  const src = loadPixels(image);
+  const grid = rectify(src, refineQuad(src, refineQuad(src, quad, rows), rows), rows);
   onProgress('Chargement du lecteur', 0.15);
   const worker = await tesseract.createWorker('eng', 1, { ...paths, workerBlobURL: false });
   try {

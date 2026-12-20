@@ -54,11 +54,15 @@ function editCost(read, expected) {
 
 // Écart entre ce qui a été lu et l'affichage d'une option :
 // case par case si on sait dans quelle case est chaque symbole, sinon dans l'ordre de lecture
+// Avec les deux, on prend le plus favorable : l'ordre de lecture rattrape une marque
+// rangée dans la mauvaise case (écrans qui espacent autrement les lancers du 10e tour).
 function observationCost(obs, option, f) {
+  let cost = Infinity;
   if (obs.slots) {
-    return Math.min(...slotPatterns(option, f).map((pattern) => pattern.reduce((sum, e, i) => sum + slotCost(obs.slots[i] ?? null, e), 0)));
+    cost = Math.min(...slotPatterns(option, f).map((pattern) => pattern.reduce((sum, e, i) => sum + slotCost(obs.slots[i] ?? null, e), 0)));
   }
-  return editCost(obs.seq, option.symbols);
+  if (obs.seq) cost = Math.min(cost, editCost(obs.seq, option.symbols) + (obs.slots ? 0.3 : 0));
+  return cost;
 }
 
 function totalsMatch(frames, totals) {
@@ -67,7 +71,7 @@ function totalsMatch(frames, totals) {
 }
 
 // observations : pour chaque tour, { slots } la marque lue dans chaque case (ex. ['7', '/'], [null, 'X']),
-// { seq } les marques lues dans l'ordre quand les cases ne sont pas repérées, ou null si illisible.
+// { seq } les marques lues dans l'ordre (seules ou en plus des cases), ou null si illisible.
 // totals : totaux cumulés lus (null si illisibles).
 // Renvoie { frames, cost } : la partie la plus proche des marques qui respecte tous les totaux lus,
 // ou null si aucune partie ne les respecte.
