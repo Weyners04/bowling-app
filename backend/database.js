@@ -48,6 +48,12 @@ if (!playerColumns.includes('groupId')) {
 }
 db.exec("CREATE INDEX IF NOT EXISTS idx_players_group ON players(groupId)");
 
+// Détail lancer par lancer (JSON), présent seulement pour les parties saisies avec le tableau
+const scoreColumns = db.prepare("PRAGMA table_info(scores)").all().map(c => c.name);
+if (!scoreColumns.includes('frames')) {
+  db.exec("ALTER TABLE scores ADD COLUMN frames TEXT");
+}
+
 function newId() {
   return crypto.randomBytes(6).toString('base64url');
 }

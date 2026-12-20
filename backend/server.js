@@ -2,7 +2,8 @@ const express = require("express");
 const cors = require("cors");
 const crypto = require("crypto");
 const { db, newId, hashCode, checkCode } = require("./database");
-const { scanScores, ScanError } = require("./scoreScanner");
+const { scanScores, ScanError, scanEnabled } = require("./scoreScanner");
+const { isValidGame, gameScore } = require("./bowling");
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -143,7 +144,12 @@ app.get("/api/groups/:groupId/data", loadGroup, (req, res) => {
       SELECT s.* FROM scores s JOIN players p ON p.id = s.playerId
       WHERE p.groupId = ? ORDER BY s.date DESC
     `).all(req.group.id);
-    res.json({ group: publicGroup(req.group), players, scores });
+    res.json({
+      group: publicGroup(req.group),
+      players,
+      scores: scores.map(s => ({ ...s, frames: s.frames ? JSON.parse(s.frames) : null })),
+      features: { photoScan: scanEnabled },
+    });
   } catch {
     res.status(500).json({ error: "Failed to fetch data" });
   }
@@ -202,11 +208,14 @@ app.post("/api/groups/:groupId/players", loadGroup, requireCode, (req, res) => {
 
 app.post("/api/groups/:groupId/scores", loadGroup, requireCode, (req, res) => {
   try {
-    const { playerId, score, date } = req.body;
+    const { playerId, score, date, frames } = req.body;
     if (!playerId || typeof playerId !== 'string')
       return res.status(400).json({ error: "Invalid playerId" });
 
-    const scoreNum = parseInt(score, 10);
+    // Avec le détail des frames, le score est recalculé ici : il ne peut pas contredire les lancers
+    if (frames !== undefined && frames !== null && !isValidGame(frames))
+      return res.status(400).json({ error: "Feuille de score invalide" });
+    const scoreNum = frames ? gameScore(frames) : parseInt(score, 10);
     if (isNaN(scoreNum) || scoreNum < 0 || scoreNum > 300)
       return res.status(400).json({ error: "Le score doit être entre 0 et 300" });
     if (!date || isNaN(Date.parse(date)))
@@ -218,8 +227,8 @@ app.post("/api/groups/:groupId/scores", loadGroup, requireCode, (req, res) => {
     if (!player)
       return res.status(404).json({ error: "Joueur introuvable" });
 
-    db.prepare("INSERT INTO scores (id, playerId, score, date) VALUES (?, ?, ?, ?)")
-      .run(newId(), playerId, scoreNum, date);
+    db.prepare("INSERT INTO scores (id, playerId, score, date, frames) VALUES (?, ?, ?, ?, ?)")
+      .run(newId(), playerId, scoreNum, date, frames ? JSON.stringify(frames) : null);
     res.json({ success: true });
   } catch {
     res.status(500).json({ error: "Failed to add score" });

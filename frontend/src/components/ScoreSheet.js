@@ -1,0 +1,250 @@
+import { useState } from 'react';
+import { Plus, X, Delete } from 'lucide-react';
+import {
+  FRAME_COUNT, emptyGame, pinsStanding, rollsNeeded, isFrameComplete, isGameComplete,
+  frameTotals, rollSymbol, gameStats,
+} from '../bowling';
+import { useGameDate, GameDateControls } from './GameDate';
+
+let nextKey = 1;
+const newRow = (playerId = '') => ({ key: nextKey++, playerId, frames: emptyGame() });
+
+const LAST = FRAME_COUNT - 1;
+
+// Une case est saisissable si les lancers précédents de la frame le sont et qu'elle est utile
+function isEnterable(frame, f, r) {
+  return r <= frame.length && r < rollsNeeded(frame, f);
+}
+
+// Place la valeur au lancer r et garde les lancers suivants de la frame s'ils restent possibles
+function setRoll(frame, f, r, value) {
+  const next = [...frame.slice(0, r), value];
+  for (let k = r + 1; k < frame.length; k++) {
+    if (next.length >= rollsNeeded(next, f)) break;
+    if (frame[k] > pinsStanding(next)) break;
+    next.push(frame[k]);
+  }
+  return next;
+}
+
+// Première case vide de la ligne à partir de la frame f
+function nextEmptySlot(frames, f) {
+  for (let g = f; g < FRAME_COUNT; g++) {
+    if (!isFrameComplete(frames[g], g)) return { f: g, r: frames[g].length };
+  }
+  return null;
+}
+
+export default function ScoreSheet({ players, onAddScores }) {
+  const [rows, setRows] = useState(() => [newRow()]);
+  // Case sélectionnée : { row, f, r }
+  const [sel, setSel] = useState({ row: 0, f: 0, r: 0 });
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const gameDate = useGameDate();
+
+  const updateRow = (i, fields) => setRows(rs => rs.map((row, j) => (j === i ? { ...row, ...fields } : row)));
+
+  const addRow = () => {
+    const used = new Set(rows.map(r => r.playerId));
+    const free = players.find(p => !used.has(p.id));
+    setRows(rs => [...rs, newRow(free ? free.id : '')]);
+    setSel({ row: rows.length, f: 0, r: 0 });
+  };
+
+  const removeRow = (i) => {
+    setRows(rs => rs.filter((_, j) => j !== i));
+    setSel(null);
+  };
+
+  const enter = (value) => {
+    if (!sel) return;
+    const { row, f, r } = sel;
+    const frames = rows[row].frames.map((fr, g) => (g === f ? setRoll(fr, f, r, value) : fr));
+    updateRow(row, { frames });
+    // On avance dans la frame, sinon à la première case vide suivante de ce joueur
+    if (r + 1 < rollsNeeded(frames[f], f)) setSel({ row, f, r: r + 1 });
+    else {
+      const next = nextEmptySlot(frames, f + 1);
+      setSel(next ? { row, ...next } : null);
+    }
+  };
+
+  const clearSelected = () => {
+    if (!sel) return;
+    const { row, f, r } = sel;
+    const frames = rows[row].frames.map((fr, g) => (g === f ? fr.slice(0, r) : fr));
+    updateRow(row, { frames });
+  };
+
+  // Touches proposées pour la case sélectionnée
+  let keys = [];
+  if (sel && rows[sel.row]) {
+    const frame = rows[sel.row].frames[sel.f];
+    const standing = pinsStanding(frame.slice(0, sel.r));
+    keys = Array.from({ length: standing }, (_, n) => ({ label: n === 0 ? '-' : String(n), value: n }));
+    keys.push(standing === 10 ? { label: 'X', value: 10 } : { label: '/', value: standing });
+  }
+
+  const usedIds = rows.map(r => r.playerId);
+  const complete = rows.filter(r => isGameComplete(r.frames));
+  const ready = rows.length > 0 && rows.every(r => r.playerId && isGameComplete(r.frames))
+    && new Set(usedIds).size === usedIds.length;
+
+  let hint = '';
+  if (rows.some(r => !r.playerId)) hint = "Choisis le joueur de chaque ligne.";
+  else if (new Set(usedIds).size !== usedIds.length) hint = "Un joueur apparaît sur deux lignes.";
+  else if (complete.length < rows.length) hint = "Termine les 10 frames de chaque joueur.";
+
+  const submit = async () => {
+    if (!ready) return;
+    const date = gameDate.resolve();
+    if (!date) return;
+    setIsSubmitting(true);
+    const ok = await onAddScores(rows.map(r => ({ playerId: r.playerId, frames: r.frames, date })));
+    setIsSubmitting(false);
+    if (ok) {
+      // On garde les mêmes joueurs pour la partie suivante
+      setRows(rs => rs.map(r => newRow(r.playerId)));
+      setSel({ row: 0, f: 0, r: 0 });
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="overflow-x-auto pb-1">
+        <table className="border-collapse text-white">
+          <thead>
+            <tr className="text-[9px] font-black text-slate-500 uppercase">
+              <th className="sticky left-0 z-10 bg-slate-800 text-left px-1 py-1">Joueur</th>
+              {Array.from({ length: FRAME_COUNT }, (_, f) => (
+                <th key={f} className="px-0.5 py-1 text-center">{f + 1}</th>
+              ))}
+              <th className="px-1 py-1 text-center">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, i) => {
+              const totals = frameTotals(row.frames);
+              const done = isGameComplete(row.frames);
+              return (
+                <tr key={row.key} className="align-top">
+                  <td className="sticky left-0 z-10 bg-slate-800 pr-1 py-1">
+                    <div className="flex items-center gap-1 w-28">
+                      <button onClick={() => removeRow(i)} className="text-slate-600 hover:text-rose-400 shrink-0" aria-label="Retirer la ligne">
+                        <X size={14} />
+                      </button>
+                      <select
+                        value={row.playerId}
+                        onChange={e => updateRow(i, { playerId: e.target.value })}
+                        className="w-full min-w-0 p-1.5 bg-slate-900 rounded-lg border border-slate-700 text-xs text-white outline-none appearance-none"
+                      >
+                        <option value="">Joueur…</option>
+                        {players.map(p => (
+                          <option key={p.id} value={p.id} disabled={p.id !== row.playerId && usedIds.includes(p.id)}>
+                            {p.emoji} {p.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </td>
+                  {row.frames.map((frame, f) => {
+                    const boxes = f === LAST ? 3 : 2;
+                    return (
+                      <td key={f} className="px-px py-1">
+                        <div className="border border-slate-600 bg-slate-900 rounded-md overflow-hidden">
+                          <div className="flex justify-end">
+                            {Array.from({ length: boxes }, (_, r) => {
+                              const isSel = sel && sel.row === i && sel.f === f && sel.r === r;
+                              const can = isEnterable(frame, f, r);
+                              return (
+                                <button
+                                  key={r}
+                                  disabled={!can}
+                                  onClick={() => setSel({ row: i, f, r })}
+                                  className={`w-5 h-6 text-xs font-black border-l border-b border-slate-600 first:border-l-0 ${
+                                    isSel ? 'bg-cyan-500 text-slate-950' : can ? 'hover:bg-slate-700' : 'text-slate-400'
+                                  } ${rollSymbol(frame, r) === 'X' ? 'text-amber-300' : ''}`}
+                                >
+                                  {rollSymbol(frame, r)}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <div className="h-5 text-center text-[11px] font-bold text-slate-300 leading-5">
+                            {totals[f] ?? ''}
+                          </div>
+                        </div>
+                      </td>
+                    );
+                  })}
+                  <td className="pl-1 py-1">
+                    <div className={`w-11 h-[46px] rounded-md flex items-center justify-center font-black ${done ? 'bg-cyan-900/60 text-cyan-300' : 'bg-slate-900 text-slate-600'}`}>
+                      {totals[LAST] ?? '–'}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      <button
+        onClick={addRow}
+        disabled={rows.length >= players.length}
+        className="w-full flex items-center justify-center gap-2 p-2.5 rounded-xl border border-dashed border-slate-600 text-slate-400 text-sm font-bold hover:text-white disabled:opacity-40"
+      >
+        <Plus size={16} /> Ajouter un joueur
+      </button>
+
+      {sel && keys.length > 0 && (
+        <div className="bg-slate-900 p-3 rounded-2xl border border-slate-700 space-y-2">
+          <p className="text-[10px] font-black uppercase text-slate-500">
+            {players.find(p => p.id === rows[sel.row]?.playerId)?.name || `Ligne ${sel.row + 1}`} · frame {sel.f + 1} · lancer {sel.r + 1}
+          </p>
+          <div className="grid grid-cols-6 gap-1.5">
+            {keys.map(k => (
+              <button
+                key={k.label}
+                onClick={() => enter(k.value)}
+                className={`p-2.5 rounded-xl font-black text-lg active:scale-95 transition-all ${
+                  k.label === 'X' || k.label === '/' ? 'bg-cyan-600 hover:bg-cyan-500 text-white' : 'bg-slate-800 hover:bg-slate-700 text-white'
+                }`}
+              >
+                {k.label}
+              </button>
+            ))}
+            <button onClick={clearSelected} className="p-2.5 rounded-xl bg-slate-800 hover:bg-rose-900 text-slate-400 flex items-center justify-center" aria-label="Effacer">
+              <Delete size={18} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {complete.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {complete.map(r => {
+            const st = gameStats(r.frames);
+            const p = players.find(pl => pl.id === r.playerId);
+            return (
+              <span key={r.key} className="text-[10px] font-bold text-slate-400 bg-slate-900 px-2 py-1 rounded-lg">
+                {p ? p.name : '?'} : {st.strikes} strike{st.strikes > 1 ? 's' : ''} · {st.spares} spare{st.spares > 1 ? 's' : ''}
+                {st.bestStreak > 1 ? ` · série de ${st.bestStreak}` : ''}
+              </span>
+            );
+          })}
+        </div>
+      )}
+
+      <GameDateControls state={gameDate} />
+      {hint && <p className="text-xs text-slate-500 text-center">{hint}</p>}
+      <button
+        onClick={submit}
+        disabled={isSubmitting || !ready}
+        className="w-full bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 disabled:cursor-not-allowed p-4 rounded-2xl font-black text-lg shadow-lg active:scale-95 transition-all uppercase tracking-widest"
+      >
+        {isSubmitting ? 'Enregistrement...' : `Enregistrer ${rows.length > 1 ? `${rows.length} parties` : 'la partie'}`}
+      </button>
+    </div>
+  );
+}
