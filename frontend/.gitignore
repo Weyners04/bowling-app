@@ -21,3 +21,6 @@
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# Fichiers Tesseract copiés depuis node_modules (scripts/copy-tesseract.js)
+/public/tesseract

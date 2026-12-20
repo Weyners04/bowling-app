@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Plus, X, Delete } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Plus, X, Delete, Camera, AlertTriangle } from 'lucide-react';
 import {
   FRAME_COUNT, emptyGame, pinsStanding, rollsNeeded, isFrameComplete, isGameComplete,
   frameTotals, rollSymbol, gameStats, isSplitPossible, isFreshRack,
@@ -47,7 +47,36 @@ export default function ScoreSheet({ players, onAddScores }) {
   // Bouton Split enclenché : le lancer sélectionné laisse (ou a laissé) un split
   const [splitOn, setSplitOn] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Lecture photo gratuite (Tesseract) : { label, progress } pendant la lecture
+  const [scan, setScan] = useState(null);
+  const [scanError, setScanError] = useState('');
+  const fileInput = useRef(null);
   const gameDate = useGameDate();
+
+  const readPhoto = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    setScanError('');
+    setScan({ label: 'Chargement', progress: 0 });
+    try {
+      const { readScorePhoto, matchPlayers } = await import('../ocr');
+      const result = await readScorePhoto(file, (label, progress) => setScan({ label, progress }));
+      const ids = matchPlayers(result.players.map(p => p.name), players);
+      const read = result.players.map((p, i) => ({
+        ...newRow(ids[i]),
+        frames: p.frames || emptyGame(),
+        scan: { name: p.name, confident: p.confident && !!p.frames, readScore: p.readScore },
+      }));
+      if (!read.length) throw new Error("Aucun joueur trouvé sur la photo.");
+      setRows(read);
+      select(null, read);
+    } catch (err) {
+      setScanError(err.message || 'Lecture impossible.');
+    } finally {
+      setScan(null);
+    }
+  };
 
   const select = (next, rowsNow = rows) => {
     setSelState(next);
@@ -142,6 +171,28 @@ export default function ScoreSheet({ players, onAddScores }) {
 
   return (
     <div className="space-y-4">
+      <input ref={fileInput} type="file" accept="image/*" capture="environment" onChange={readPhoto} className="hidden" />
+      {scan ? (
+        <div className="bg-slate-900 p-3 rounded-2xl border border-slate-700 space-y-2">
+          <p className="text-xs font-bold text-slate-300">{scan.label}…</p>
+          <div className="h-2 bg-slate-800 rounded-full overflow-hidden">
+            <div className="h-full bg-cyan-500 transition-all" style={{ width: `${Math.round(scan.progress * 100)}%` }} />
+          </div>
+        </div>
+      ) : (
+        <button
+          onClick={() => fileInput.current && fileInput.current.click()}
+          className="w-full flex items-center justify-center gap-2 p-2.5 rounded-xl bg-slate-900 border border-slate-700 text-slate-300 text-sm font-bold hover:text-white"
+        >
+          <Camera size={16} /> Remplir depuis une photo de l'écran
+        </button>
+      )}
+      {scanError && <p className="text-xs text-rose-400 text-center">{scanError}</p>}
+      {rows.some(r => r.scan) && !scan && (
+        <p className="text-[11px] text-slate-500 text-center">
+          Lecture automatique : vérifie chaque ligne avant d'enregistrer, tu peux corriger n'importe quelle case.
+        </p>
+      )}
       <div className="overflow-x-auto pb-1">
         <table className="border-collapse text-white">
           <thead>
@@ -177,6 +228,12 @@ export default function ScoreSheet({ players, onAddScores }) {
                         ))}
                       </select>
                     </div>
+                    {row.scan && (!row.scan.confident || !row.playerId || (row.scan.readScore != null && row.scan.readScore !== totals[LAST])) && (
+                      <p className="w-28 mt-0.5 text-[9px] font-bold text-amber-400 leading-tight truncate" title="Lecture photo à vérifier">
+                        <AlertTriangle size={9} className="inline -mt-0.5" /> {!row.playerId && row.scan.name ? `Lu : ${row.scan.name}` : 'À vérifier'}
+                        {row.scan.readScore != null && row.scan.readScore !== totals[LAST] ? ` · écran ${row.scan.readScore}` : ''}
+                      </p>
+                    )}
                   </td>
                   {row.frames.map((frame, f) => {
                     const boxes = f === LAST ? 3 : 2;
