@@ -22,3 +22,13 @@ for (const file of files) {
   const b = fs.existsSync(to) && fs.statSync(to);
   if (!b || b.size !== a.size) fs.copyFileSync(from, to);
 }
+
+// La démo est hébergée là où un .gz n'est pas servi : le fichier de langue y est livré
+// en base64 dans un script, puis déposé dans le cache de Tesseract (voir src/ocr/index.js).
+const demoData = path.join(dest, 'eng.traineddata.js');
+if (process.env.REACT_APP_DEMO === 'true') {
+  const gz = fs.readFileSync(path.join(dest, 'eng.traineddata.gz'));
+  fs.writeFileSync(demoData, `window.TESSERACT_ENG_DATA = "${gz.toString('base64')}";\n`);
+} else if (fs.existsSync(demoData)) {
+  fs.unlinkSync(demoData);
+}
