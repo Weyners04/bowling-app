@@ -3,8 +3,13 @@ import GroupList from './components/GroupList';
 import GroupView from './components/GroupView';
 import Toast from './components/Toast';
 
+// En démo, la page est servie à une adresse fixe : le groupe ouvert est dans le hash (#g-<id>)
+const DEMO = process.env.REACT_APP_DEMO === 'true';
+
 function groupIdFromPath() {
-  const match = window.location.pathname.match(/^\/g\/([^/]+)/);
+  const match = DEMO
+    ? window.location.hash.match(/^#g-([A-Za-z0-9]+)/)
+    : window.location.pathname.match(/^\/g\/([^/]+)/);
   return match ? decodeURIComponent(match[1]) : null;
 }
 
@@ -19,18 +24,25 @@ export default function App() {
 
   useEffect(() => {
     const onPopState = () => setGroupId(groupIdFromPath());
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    const event = DEMO ? 'hashchange' : 'popstate';
+    window.addEventListener(event, onPopState);
+    return () => window.removeEventListener(event, onPopState);
   }, []);
 
   const navigate = useCallback((id) => {
-    window.history.pushState(null, '', id ? `/g/${encodeURIComponent(id)}` : '/');
+    if (DEMO) window.history.pushState(null, '', id ? `#g-${id}` : window.location.pathname);
+    else window.history.pushState(null, '', id ? `/g/${encodeURIComponent(id)}` : '/');
     setGroupId(id);
     window.scrollTo(0, 0);
   }, []);
 
   return (
     <>
+      {DEMO && (
+        <div className="bg-amber-400 text-slate-950 text-xs font-bold text-center px-3 py-2">
+          Démo : données gardées dans ce navigateur. Code du groupe démo : 1234
+        </div>
+      )}
       {groupId
         ? <GroupView key={groupId} groupId={groupId} onLeave={() => navigate(null)} showToast={showToast} />
         : <GroupList onOpenGroup={navigate} showToast={showToast} />}
