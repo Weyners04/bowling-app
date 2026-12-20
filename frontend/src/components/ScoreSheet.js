@@ -83,6 +83,7 @@ export default function ScoreSheet({ players, onAddScores }) {
       const read = result.players.map((p, i) => ({
         ...newRow(rows[i] ? rows[i].playerId : ''),
         frames: p.frames || emptyGame(),
+        splits: p.frames ? p.splits : [],
         scan: { confident: p.confident, readScore: p.readScore, doubtful: p.frames ? p.doubtful : [] },
       }));
       setRows(read);

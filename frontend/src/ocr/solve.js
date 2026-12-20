@@ -1,7 +1,7 @@
 // Reconstruction d'une partie à partir des marques lues dans chaque case (X, /, chiffres)
 // et des totaux cumulés lus sous les cases : on retient la partie valide la plus proche
 // de ce qui a été lu qui redonne exactement les totaux affichés.
-import { FRAME_COUNT, rollsNeeded, pinsStanding, rollSymbol, frameTotals } from '../bowling.js';
+import { FRAME_COUNT, rollsNeeded, pinsStanding, rollSymbol, frameTotals, isSplitPossible } from '../bowling.js';
 
 // Toutes les façons valides de jouer un tour
 function frameOptions(f) {
@@ -62,6 +62,8 @@ function observationCost(obs, option, f) {
     cost = Math.min(...slotPatterns(option, f).map((pattern) => pattern.reduce((sum, e, i) => sum + slotCost(obs.slots[i] ?? null, e), 0)));
   }
   if (obs.seq) cost = Math.min(cost, editCost(obs.seq, option.symbols) + (obs.slots ? 0.3 : 0));
+  // Un split repéré (marque rouge) n'est possible que sur un lancer de 1 à 8 quilles face aux 10
+  for (const r of obs.splits || []) if (!isSplitPossible(option.frame, r)) cost += 0.6;
   return cost;
 }
 

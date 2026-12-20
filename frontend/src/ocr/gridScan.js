@@ -2,7 +2,7 @@
 // placés par l'utilisateur : la photo est redressée, puis chaque ligne de joueur
 // est lue en deux bandes (marques des lancers en haut, totaux cumulés en bas).
 import { solveGame, frameDoubt } from './solve.js';
-import { FRAME_COUNT, frameTotals } from '../bowling.js';
+import { FRAME_COUNT, frameTotals, isSplitPossible } from '../bowling.js';
 
 const CELL = 120; // taille d'une case redressée, en pixels
 const PAD = 24;
@@ -330,7 +330,22 @@ function rowStrips(grid, row, lightText) {
     }
   }
   for (const s of Object.values(strips)) s.ctx.putImageData(s.img, 0, 0);
-  return { marks: strips.marks.canvas, totals: strips.totals.canvas };
+
+  // Splits : un chiffre rouge, ou un rond rouge autour du chiffre, dans les cases des lancers.
+  // Tours 1 à 9 : seul le 1er lancer peut être un split. 10e tour : chacune des 3 cases.
+  const splitSlots = [];
+  for (let f = 0; f < FRAME_COUNT; f++) {
+    const slots = f === FRAME_COUNT - 1 ? 3 : 1;
+    const sw = CELL / slots;
+    for (let k = 0; k < slots; k++) {
+      let count = 0;
+      for (let y = 6; y < h / 2; y++) {
+        for (let x = Math.round(f * CELL + k * sw + 4); x < f * CELL + (k + 1) * sw - 4; x++) count += red[y * w + x];
+      }
+      if (count > sw * (h / 2) * 0.04) splitSlots.push([f, k]);
+    }
+  }
+  return { marks: strips.marks.canvas, totals: strips.totals.canvas, splitSlots };
 }
 
 function symbolsOf(data) {
@@ -411,7 +426,10 @@ async function readRow(worker, grid, row, lightText) {
     const n = digits && digits.length <= 3 ? Number(digits) : null;
     totals.push(n !== null && n <= 300 ? n : null);
   }
-  return { observations, totals: cleanTotals(totals) };
+  for (const [f, r] of strips.splitSlots) {
+    observations[f].splits = [...(observations[f].splits || []), r];
+  }
+  return { observations, totals: cleanTotals(totals), splitSlots: strips.splitSlots };
 }
 
 // image : HTMLImageElement ou ImageBitmap ; quad : 4 coins [x, y] en pixels de l'image
@@ -438,16 +456,19 @@ export async function scanGrid(image, quad, rows, { tesseract, paths, onProgress
       const dark = await readAll(false, 0.6, 0.35);
       if (known(dark) > known(read)) read = dark;
     }
-    const players = read.map(({ observations, totals }) => {
+    const players = read.map(({ observations, totals, splitSlots }) => {
       const solved = solveRow(observations, totals);
       const frames = solved ? solved.frames : null;
       // Tours à vérifier : marque mal lue ou manquante, ou score final illisible
       const doubtful = !frames ? [] : frames
         .map((fr, f) => (frameDoubt(observations[f], fr, f) >= 0.5 || (f === FRAME_COUNT - 1 && totals[f] === null) ? f : -1))
         .filter((f) => f >= 0);
+      // Un rouge n'est gardé comme split que sur un lancer qui peut en être un
+      const splits = !frames ? [] : splitSlots.filter(([f, r]) => isSplitPossible(frames[f], r));
       return {
         name: '',
         frames,
+        splits,
         doubtful,
         confident: !!frames && doubtful.length === 0 && !solved.dropped,
         readScore: totals[FRAME_COUNT - 1] ?? (solved ? frameTotals(solved.frames)[FRAME_COUNT - 1] : null),

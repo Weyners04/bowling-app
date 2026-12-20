@@ -48,7 +48,7 @@ async function seedDemoLanguage(base) {
 
 // Lit la grille d'un écran de score : image chargée par loadImage, quad les 4 coins de la
 // grille des 10 tours (haut-gauche, haut-droite, bas-droite, bas-gauche, en pixels de l'image),
-// rows le nombre de joueurs. Renvoie { players: [{ frames, doubtful, confident, readScore }] }.
+// rows le nombre de joueurs. Renvoie { players: [{ frames, splits, doubtful, confident, readScore }] }.
 export async function readScoreGrid(image, quad, rows, onProgress) {
   const tesseract = await import('tesseract.js');
   const base = new URL(`${process.env.PUBLIC_URL || ''}/tesseract/`, window.location.href).href;
