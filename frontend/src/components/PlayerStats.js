@@ -1,6 +1,8 @@
-import { useMemo } from 'react';
-import { ChevronLeft, Trash2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { ChevronLeft, ChevronDown, Trash2 } from 'lucide-react';
 import { colorHexMap } from '../constants';
+import { summarizeGames } from '../bowling';
+import GameSheet from './GameSheet';
 
 export default function PlayerStats({ player, scores, canEdit, onBack, onDeleteScore }) {
   const pScores = useMemo(() =>
@@ -19,6 +21,10 @@ export default function PlayerStats({ player, scores, canEdit, onBack, onDeleteS
       topIds,
     };
   }, [pScores]);
+
+  // Statistiques tirées des parties saisies au tableau (lancer par lancer)
+  const detail = useMemo(() => summarizeGames(pScores.filter(s => s.frames)), [pScores]);
+  const [openId, setOpenId] = useState(null);
 
   const barColorHex = colorHexMap[player.color] || '#64748b';
 
@@ -49,6 +55,45 @@ export default function PlayerStats({ player, scores, canEdit, onBack, onDeleteS
         ))}
       </div>
 
+      {detail && (
+        <div className="bg-slate-800 p-5 rounded-3xl border border-slate-700 shadow-xl space-y-4">
+          <div className="flex items-baseline justify-between gap-2">
+            <h3 className="text-[9px] font-black text-slate-500 uppercase tracking-widest">Détail des lancers</h3>
+            <span className="text-[9px] text-slate-500 font-bold">
+              Sur {detail.games} partie{detail.games > 1 ? 's' : ''} saisie{detail.games > 1 ? 's' : ''} au tableau
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            {[
+              { lab: 'Strikes', val: `${detail.strikePct ?? 0} %`, sub: `${detail.strikesPerGame} par partie`, pct: detail.strikePct, col: '#fcd34d' },
+              { lab: 'Spares', val: detail.sparePct === null ? '–' : `${detail.sparePct} %`, sub: 'des quilles restantes abattues', pct: detail.sparePct, col: '#22d3ee' },
+            ].map(c => (
+              <div key={c.lab} className="bg-slate-900 p-3 rounded-2xl">
+                <p className="text-[8px] font-black text-slate-500 uppercase">{c.lab}</p>
+                <p className="text-2xl font-black text-white">{c.val}</p>
+                <div className="h-1.5 bg-slate-800 rounded-full mt-1.5 overflow-hidden">
+                  <div className="h-full rounded-full" style={{ width: `${c.pct || 0}%`, backgroundColor: c.col }} />
+                </div>
+                <p className="text-[9px] text-slate-500 mt-1.5">{c.sub}</p>
+              </div>
+            ))}
+          </div>
+          <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+            {[
+              ['Meilleure série', `${detail.bestStreak} strike${detail.bestStreak > 1 ? 's' : ''}`],
+              ['Frames ouvertes', `${detail.openPerGame} par partie`],
+              ['Quilles au 1er lancer', `${detail.firstBallAvg} en moyenne`],
+              ['Splits convertis', detail.splits ? `${detail.splitsConverted}/${detail.splits} (${Math.round((detail.splitsConverted / detail.splits) * 100)} %)` : 'aucun split'],
+            ].map(([lab, val]) => (
+              <div key={lab} className="flex flex-col">
+                <span className="text-[9px] font-black text-slate-500 uppercase">{lab}</span>
+                <span className="font-bold text-slate-200">{val}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="bg-slate-800 p-6 rounded-3xl border border-slate-700 shadow-xl h-60 flex flex-col">
         <h3 className="text-[9px] font-black text-slate-500 uppercase mb-4 tracking-widest text-center">Progression (15 dernières)</h3>
         <div className="h-36 flex items-end justify-center gap-1.5 px-2 mt-auto">
@@ -74,7 +119,8 @@ export default function PlayerStats({ player, scores, canEdit, onBack, onDeleteS
           {pScores.map(s => {
             const medalIndex = stats.topIds.indexOf(s.id);
             return (
-              <div key={s.id} className="bg-slate-800/60 p-4 rounded-xl border border-slate-700 flex justify-between items-center group">
+              <div key={s.id} className="bg-slate-800/60 p-4 rounded-xl border border-slate-700 space-y-3">
+              <div className="flex justify-between items-center group">
                 <div className="flex items-center gap-4">
                   <div className="w-6 flex justify-center text-xl">
                     {medalIndex === 0 ? '🥇' : medalIndex === 1 ? '🥈' : medalIndex === 2 ? '🥉' : ''}
@@ -88,14 +134,27 @@ export default function PlayerStats({ player, scores, canEdit, onBack, onDeleteS
                     </span>
                   </div>
                 </div>
-                {canEdit && (
-                  <button
-                    onClick={() => onDeleteScore(s.id)}
-                    className="text-slate-700 hover:text-rose-500 p-2 transition-colors active:scale-90"
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                )}
+                <div className="flex items-center gap-1">
+                  {s.frames && (
+                    <button
+                      onClick={() => setOpenId(openId === s.id ? null : s.id)}
+                      className="flex items-center gap-1 text-[10px] font-black uppercase text-cyan-500 hover:text-cyan-300 p-2"
+                      aria-expanded={openId === s.id}
+                    >
+                      Feuille <ChevronDown size={14} className={`transition-transform ${openId === s.id ? 'rotate-180' : ''}`} />
+                    </button>
+                  )}
+                  {canEdit && (
+                    <button
+                      onClick={() => onDeleteScore(s.id)}
+                      className="text-slate-700 hover:text-rose-500 p-2 transition-colors active:scale-90"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  )}
+                </div>
+              </div>
+              {openId === s.id && <GameSheet frames={s.frames} splits={s.splits} />}
               </div>
             );
           })}

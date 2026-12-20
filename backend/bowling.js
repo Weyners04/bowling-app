@@ -10,14 +10,27 @@ function emptyGame() {
   return Array.from({ length: FRAME_COUNT }, () => []);
 }
 
-// Quilles debout avant le prochain lancer de la frame (le jeu est remis à 10 quand tout est tombé)
-function pinsStanding(rolls) {
+// État du jeu de quilles avant le prochain lancer de la frame : quilles debout, et si c'est un jeu neuf.
+// Le jeu est remis à 10 quand tout est tombé. Après un 0 au premier lancer, 10 quilles sont
+// encore debout mais ce n'est pas un jeu neuf : les faire tomber est un spare, pas un strike.
+function rackState(rolls) {
   let standing = 10;
+  let fresh = true;
   for (const x of rolls) {
     standing -= x;
-    if (standing === 0) standing = 10;
+    fresh = standing === 0;
+    if (fresh) standing = 10;
   }
-  return standing;
+  return { standing, fresh };
+}
+
+function pinsStanding(rolls) {
+  return rackState(rolls).standing;
+}
+
+// Le lancer r est-il fait sur un jeu neuf (occasion de strike) ?
+function isFreshRack(frame, r) {
+  return rackState(frame.slice(0, r)).fresh;
 }
 
 // Nombre de lancers que la frame doit contenir, d'après ce qui est déjà saisi
@@ -93,9 +106,8 @@ function gameScore(frames) {
 function rollSymbol(frame, r) {
   const x = frame[r];
   if (x === undefined) return '';
-  const standing = pinsStanding(frame.slice(0, r));
-  if (x === 10 && standing === 10) return 'X';
-  if (x === standing) return '/';
+  if (x === 10 && isFreshRack(frame, r)) return 'X';
+  if (x === pinsStanding(frame.slice(0, r))) return '/';
   if (x === 0) return '-';
   return String(x);
 }
@@ -105,7 +117,7 @@ function rollSymbol(frame, r) {
 // Les splits d'une partie sont une liste de [frame, lancer].
 function isSplitPossible(frame, r) {
   const x = frame[r];
-  return x !== undefined && x >= 1 && x <= 8 && pinsStanding(frame.slice(0, r)) === 10;
+  return x !== undefined && x >= 1 && x <= 8 && isFreshRack(frame, r);
 }
 
 function isValidSplits(splits, frames) {
@@ -129,18 +141,15 @@ function isSplitConverted(frame, r) {
 function gameStats(frames, splits = []) {
   let strikes = 0, spares = 0, streak = 0, bestStreak = 0;
   frames.forEach((frame) => {
-    let standing = 10;
-    frame.forEach((x) => {
-      if (x === 10 && standing === 10) {
+    frame.forEach((x, r) => {
+      if (x === 10 && isFreshRack(frame, r)) {
         strikes += 1;
         streak += 1;
         bestStreak = Math.max(bestStreak, streak);
       } else {
-        if (x === standing) spares += 1;
+        if (!isFreshRack(frame, r) && x === pinsStanding(frame.slice(0, r))) spares += 1;
         streak = 0;
       }
-      standing -= x;
-      if (standing === 0) standing = 10;
     });
   });
   const splitCount = splits.length;
@@ -148,8 +157,66 @@ function gameStats(frames, splits = []) {
   return { strikes, spares, bestStreak, splits: splitCount, splitsConverted };
 }
 
+// Comptes détaillés d'une partie complète, à additionner entre parties.
+// Un « jeu » est un lancer fait face aux 10 quilles : c'est une occasion de strike ;
+// s'il en reste debout et qu'un lancer suit sur le même jeu, c'est une occasion de spare.
+function throwCounts(frames, splits = []) {
+  const c = {
+    games: 1, racks: 0, strikes: 0, spareChances: 0, spares: 0, firstBallPins: 0,
+    openFrames: 0, splits: splits.length, splitsConverted: 0, bestStreak: 0,
+  };
+  let streak = 0;
+  frames.forEach((frame) => {
+    frame.forEach((x, r) => {
+      if (isFreshRack(frame, r)) {
+        c.racks += 1;
+        c.firstBallPins += x;
+        if (x === 10) {
+          c.strikes += 1;
+          streak += 1;
+          c.bestStreak = Math.max(c.bestStreak, streak);
+        } else {
+          streak = 0;
+          if (frame[r + 1] !== undefined) {
+            c.spareChances += 1;
+            if (x + frame[r + 1] === 10) c.spares += 1;
+          }
+        }
+      }
+    });
+    const [a, b] = frame;
+    if (a !== 10 && a + b < 10) c.openFrames += 1;
+  });
+  c.splitsConverted = splits.filter(([f, r]) => isSplitConverted(frames[f], r)).length;
+  return c;
+}
+
+// Additionne les comptes de plusieurs parties et en tire les pourcentages et moyennes
+function summarizeGames(games) {
+  const t = games.reduce((acc, g) => {
+    const c = throwCounts(g.frames, g.splits || []);
+    Object.keys(c).forEach((k) => {
+      acc[k] = k === 'bestStreak' ? Math.max(acc[k] || 0, c[k]) : (acc[k] || 0) + c[k];
+    });
+    return acc;
+  }, {});
+  if (!t.games) return null;
+  const pct = (n, d) => (d ? Math.round((n / d) * 100) : null);
+  return {
+    games: t.games,
+    strikePct: pct(t.strikes, t.racks),
+    sparePct: pct(t.spares, t.spareChances),
+    strikesPerGame: Math.round((t.strikes / t.games) * 10) / 10,
+    openPerGame: Math.round((t.openFrames / t.games) * 10) / 10,
+    firstBallAvg: Math.round((t.firstBallPins / t.racks) * 10) / 10,
+    bestStreak: t.bestStreak,
+    splits: t.splits,
+    splitsConverted: t.splitsConverted,
+  };
+}
+
 module.exports = {
-  FRAME_COUNT, emptyGame, pinsStanding, rollsNeeded, isFrameComplete, isGameComplete,
+  FRAME_COUNT, emptyGame, pinsStanding, isFreshRack, rollsNeeded, isFrameComplete, isGameComplete,
   isValidGame, frameTotals, gameScore, rollSymbol, isSplitPossible, isValidSplits,
-  isSplitConverted, gameStats,
+  isSplitConverted, gameStats, throwCounts, summarizeGames,
 };

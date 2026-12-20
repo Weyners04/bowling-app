@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Plus, X, Delete } from 'lucide-react';
 import {
   FRAME_COUNT, emptyGame, pinsStanding, rollsNeeded, isFrameComplete, isGameComplete,
-  frameTotals, rollSymbol, gameStats, isSplitPossible,
+  frameTotals, rollSymbol, gameStats, isSplitPossible, isFreshRack,
 } from '../bowling';
 import { useGameDate, GameDateControls } from './GameDate';
 
@@ -111,10 +111,10 @@ export default function ScoreSheet({ players, onAddScores }) {
     const frame = rows[sel.row].frames[sel.f];
     const standing = pinsStanding(frame.slice(0, sel.r));
     keys = Array.from({ length: standing }, (_, n) => ({ label: n === 0 ? '-' : String(n), value: n }));
-    keys.push(standing === 10 ? { label: 'X', value: 10 } : { label: '/', value: standing });
+    keys.push(isFreshRack(frame, sel.r) ? { label: 'X', value: 10 } : { label: '/', value: standing });
   }
   // Un split n'est possible que sur un lancer fait face aux 10 quilles
-  const canSplit = !!sel && !!rows[sel.row] && pinsStanding(rows[sel.row].frames[sel.f].slice(0, sel.r)) === 10;
+  const canSplit = !!sel && !!rows[sel.row] && isFreshRack(rows[sel.row].frames[sel.f], sel.r);
 
   const usedIds = rows.map(r => r.playerId);
   const complete = rows.filter(r => isGameComplete(r.frames));

@@ -2,7 +2,7 @@
 // les données sont gardées dans le localStorage. Sert à essayer l'app sans serveur.
 import { isValidGame, isValidSplits, gameScore } from './bowling';
 
-const KEY = 'striketracker:demo-db';
+const KEY = 'striketracker:demo-db-v2';
 const DEMO_CODE = '1234';
 
 function makeId() {
@@ -23,13 +23,22 @@ function seed() {
     { id: 'p2', name: 'Sam', color: 'pink', emoji: '⭐', groupId: g },
     { id: 'p3', name: 'Lou', color: 'emerald', emoji: '🤖', groupId: g },
   ];
-  const sheet = [[10], [7, 3], [9, 0], [10], [0, 8], [8, 2], [0, 6], [10], [10], [10, 8, 1]];
+  // Quelques parties saisies au tableau : [joueur, frames, splits, il y a n jours]
+  const sheets = [
+    ['p1', [[10], [7, 3], [9, 0], [10], [0, 8], [8, 2], [0, 6], [10], [10], [10, 8, 1]], [[1, 0]], 2],
+    ['p1', [[9, 1], [10], [8, 1], [7, 3], [10], [10], [6, 2], [9, 0], [10], [8, 2, 7]], [[3, 0]], 1],
+    ['p2', [[8, 1], [7, 3], [6, 2], [10], [9, 0], [8, 2], [7, 1], [5, 4], [9, 1], [10, 7, 2]], [[2, 0], [7, 0]], 2],
+    ['p2', [[7, 2], [8, 2], [10], [9, 0], [6, 3], [7, 3], [8, 1], [10], [7, 2], [9, 1, 8]], [], 1],
+    ['p3', [[6, 3], [7, 1], [8, 2], [5, 4], [9, 0], [6, 2], [10], [7, 1], [8, 0], [6, 3]], [[1, 0]], 1],
+  ];
   const scores = [
     [ 'p1', 142, 21 ], [ 'p2', 118, 21 ], [ 'p3', 97, 21 ],
     [ 'p1', 155, 14 ], [ 'p2', 131, 14 ], [ 'p3', 110, 14 ],
     [ 'p1', 149, 7 ], [ 'p2', 124, 7 ], [ 'p3', 121, 7 ],
   ].map(([playerId, score, d]) => ({ id: makeId(), playerId, score, date: daysAgo(d), frames: null, splits: null }));
-  scores.push({ id: makeId(), playerId: 'p1', score: gameScore(sheet), date: daysAgo(2), frames: sheet, splits: [[1, 0]] });
+  sheets.forEach(([playerId, frames, splits, d]) => {
+    scores.push({ id: makeId(), playerId, score: gameScore(frames), date: daysAgo(d), frames, splits });
+  });
   return {
     groups: [{ id: g, name: 'Groupe démo', emoji: '🎳', code: DEMO_CODE, createdAt: daysAgo(30) }],
     players,
