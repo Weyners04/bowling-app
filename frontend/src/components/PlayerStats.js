@@ -81,7 +81,7 @@ export default function PlayerStats({ player, scores, canEdit, onBack, onDeleteS
           <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
             {[
               ['Meilleure série', `${detail.bestStreak} strike${detail.bestStreak > 1 ? 's' : ''}`],
-              ['Frames ouvertes', `${detail.openPerGame} par partie`],
+              ['Tours sans strike ni spare', `${detail.openPerGame} par partie`],
               ['Quilles au 1er lancer', `${detail.firstBallAvg} en moyenne`],
               ['Splits convertis', detail.splits ? `${detail.splitsConverted}/${detail.splits} (${Math.round((detail.splitsConverted / detail.splits) * 100)} %)` : 'aucun split'],
             ].map(([lab, val]) => (

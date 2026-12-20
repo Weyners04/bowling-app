@@ -124,7 +124,7 @@ export default function ScoreSheet({ players, onAddScores }) {
   let hint = '';
   if (rows.some(r => !r.playerId)) hint = "Choisis le joueur de chaque ligne.";
   else if (new Set(usedIds).size !== usedIds.length) hint = "Un joueur apparaît sur deux lignes.";
-  else if (complete.length < rows.length) hint = "Termine les 10 frames de chaque joueur.";
+  else if (complete.length < rows.length) hint = "Termine les 10 tours de chaque joueur.";
 
   const submit = async () => {
     if (!ready) return;
@@ -235,7 +235,7 @@ export default function ScoreSheet({ players, onAddScores }) {
       {sel && keys.length > 0 && (
         <div className="bg-slate-900 p-3 rounded-2xl border border-slate-700 space-y-2">
           <p className="text-[10px] font-black uppercase text-slate-500">
-            {players.find(p => p.id === rows[sel.row]?.playerId)?.name || `Ligne ${sel.row + 1}`} · frame {sel.f + 1} · lancer {sel.r + 1}
+            {players.find(p => p.id === rows[sel.row]?.playerId)?.name || `Ligne ${sel.row + 1}`} · tour {sel.f + 1} · lancer {sel.r + 1}
           </p>
           <div className="grid grid-cols-6 gap-1.5">
             {keys.map(k => (
