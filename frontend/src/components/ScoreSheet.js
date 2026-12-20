@@ -5,9 +5,13 @@ import {
   frameTotals, rollSymbol, gameStats, isSplitPossible, isFreshRack,
 } from '../bowling';
 import { useGameDate, GameDateControls } from './GameDate';
+import GridPicker from './GridPicker';
 
 let nextKey = 1;
 const newRow = (playerId = '') => ({ key: nextKey++, playerId, frames: emptyGame(), splits: [] });
+
+// Un tour corrigé à la main n'est plus à vérifier
+const reviewed = (scan, f) => (scan ? { ...scan, doubtful: scan.doubtful.filter(d => d !== f) } : scan);
 
 const hasSplit = (splits, f, r) => splits.some(([sf, sr]) => sf === f && sr === r);
 
@@ -53,22 +57,34 @@ export default function ScoreSheet({ players, onAddScores }) {
   const fileInput = useRef(null);
   const gameDate = useGameDate();
 
-  const readPhoto = async (e) => {
+  // Photo choisie, en attente du placement de la grille
+  const [picking, setPicking] = useState(null);
+
+  const choosePhoto = async (e) => {
     const file = e.target.files && e.target.files[0];
     e.target.value = '';
     if (!file) return;
     setScanError('');
+    try {
+      const { loadImage } = await import('../ocr');
+      setPicking(await loadImage(file));
+    } catch {
+      setScanError("Impossible d'ouvrir cette photo.");
+    }
+  };
+
+  const readGrid = async (quad, count) => {
+    const image = picking;
+    setPicking(null);
     setScan({ label: 'Chargement', progress: 0 });
     try {
-      const { readScorePhoto, matchPlayers } = await import('../ocr');
-      const result = await readScorePhoto(file, (label, progress) => setScan({ label, progress }));
-      const ids = matchPlayers(result.players.map(p => p.name), players);
+      const { readScoreGrid } = await import('../ocr');
+      const result = await readScoreGrid(image, quad, count, (label, progress) => setScan({ label, progress }));
       const read = result.players.map((p, i) => ({
-        ...newRow(ids[i]),
+        ...newRow(rows[i] ? rows[i].playerId : ''),
         frames: p.frames || emptyGame(),
-        scan: { name: p.name, confident: p.confident && !!p.frames, readScore: p.readScore },
+        scan: { confident: p.confident, readScore: p.readScore, doubtful: p.frames ? p.doubtful : [] },
       }));
-      if (!read.length) throw new Error("Aucun joueur trouvé sur la photo.");
       setRows(read);
       select(null, read);
     } catch (err) {
@@ -103,7 +119,7 @@ export default function ScoreSheet({ players, onAddScores }) {
     const frames = rows[row].frames.map((fr, g) => (g === f ? setRoll(fr, f, r, value) : fr));
     let splits = cleanSplits(rows[row].splits, frames).filter(([sf, sr]) => !(sf === f && sr === r));
     if (splitOn && isSplitPossible(frames[f], r)) splits = [...splits, [f, r]];
-    const rowsNow = rows.map((rw, j) => (j === row ? { ...rw, frames, splits } : rw));
+    const rowsNow = rows.map((rw, j) => (j === row ? { ...rw, frames, splits, scan: reviewed(rw.scan, f) } : rw));
     setRows(rowsNow);
     // On avance dans la frame, sinon à la première case vide suivante de ce joueur
     if (r + 1 < rollsNeeded(frames[f], f)) select({ row, f, r: r + 1 }, rowsNow);
@@ -117,7 +133,7 @@ export default function ScoreSheet({ players, onAddScores }) {
     if (!sel) return;
     const { row, f, r } = sel;
     const frames = rows[row].frames.map((fr, g) => (g === f ? fr.slice(0, r) : fr));
-    updateRow(row, { frames, splits: cleanSplits(rows[row].splits, frames) });
+    updateRow(row, { frames, splits: cleanSplits(rows[row].splits, frames), scan: reviewed(rows[row].scan, f) });
     setSplitOn(false);
   };
 
@@ -171,8 +187,16 @@ export default function ScoreSheet({ players, onAddScores }) {
 
   return (
     <div className="space-y-4">
-      <input ref={fileInput} type="file" accept="image/*" capture="environment" onChange={readPhoto} className="hidden" />
-      {scan ? (
+      <input ref={fileInput} type="file" accept="image/*" capture="environment" onChange={choosePhoto} className="hidden" />
+      {picking ? (
+        <GridPicker
+          image={picking}
+          initialRows={rows.length > 1 ? rows.length : Math.min(players.length, 4)}
+          maxRows={8}
+          onRead={readGrid}
+          onCancel={() => setPicking(null)}
+        />
+      ) : scan ? (
         <div className="bg-slate-900 p-3 rounded-2xl border border-slate-700 space-y-2">
           <p className="text-xs font-bold text-slate-300">{scan.label}…</p>
           <div className="h-2 bg-slate-800 rounded-full overflow-hidden">
@@ -228,9 +252,9 @@ export default function ScoreSheet({ players, onAddScores }) {
                         ))}
                       </select>
                     </div>
-                    {row.scan && (!row.scan.confident || !row.playerId || (row.scan.readScore != null && row.scan.readScore !== totals[LAST])) && (
+                    {row.scan && (row.scan.doubtful.length > 0 || !row.scan.confident || (row.scan.readScore != null && row.scan.readScore !== totals[LAST])) && (
                       <p className="w-28 mt-0.5 text-[9px] font-bold text-amber-400 leading-tight truncate" title="Lecture photo à vérifier">
-                        <AlertTriangle size={9} className="inline -mt-0.5" /> {!row.playerId && row.scan.name ? `Lu : ${row.scan.name}` : 'À vérifier'}
+                        <AlertTriangle size={9} className="inline -mt-0.5" /> À vérifier
                         {row.scan.readScore != null && row.scan.readScore !== totals[LAST] ? ` · écran ${row.scan.readScore}` : ''}
                       </p>
                     )}
@@ -239,7 +263,7 @@ export default function ScoreSheet({ players, onAddScores }) {
                     const boxes = f === LAST ? 3 : 2;
                     return (
                       <td key={f} className="px-px py-1">
-                        <div className="border border-slate-600 bg-slate-900 rounded-md overflow-hidden">
+                        <div className={`border bg-slate-900 rounded-md overflow-hidden ${row.scan && row.scan.doubtful.includes(f) ? 'border-amber-400' : 'border-slate-600'}`}>
                           <div className="flex justify-end">
                             {Array.from({ length: boxes }, (_, r) => {
                               const isSel = sel && sel.row === i && sel.f === f && sel.r === r;
