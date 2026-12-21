@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Plus, X, Delete, Camera, AlertTriangle } from 'lucide-react';
+import { Plus, X, Delete, Camera, Image as ImageIcon, AlertTriangle } from 'lucide-react';
 import {
   FRAME_COUNT, emptyGame, pinsStanding, rollsNeeded, isFrameComplete, isGameComplete,
   frameTotals, rollSymbol, gameStats, isSplitPossible, isFreshRack,
@@ -60,7 +60,8 @@ export default function ScoreSheet({ players, onAddScores, onSavePhotoScan }) {
   // Lecture photo gratuite (Tesseract) : { label, progress } pendant la lecture
   const [scan, setScan] = useState(null);
   const [scanError, setScanError] = useState('');
-  const fileInput = useRef(null);
+  const cameraInput = useRef(null);
+  const galleryInput = useRef(null);
   const gameDate = useGameDate();
 
   // Photo choisie, en attente du placement de la grille
@@ -242,7 +243,8 @@ export default function ScoreSheet({ players, onAddScores, onSavePhotoScan }) {
 
   return (
     <div className="space-y-4">
-      <input ref={fileInput} type="file" accept="image/*" capture="environment" onChange={choosePhoto} className="hidden" />
+      <input ref={cameraInput} type="file" accept="image/*" capture="environment" onChange={choosePhoto} className="hidden" />
+      <input ref={galleryInput} type="file" accept="image/*" onChange={choosePhoto} className="hidden" />
       {picking ? (
         <GridPicker
           image={picking}
@@ -259,12 +261,17 @@ export default function ScoreSheet({ players, onAddScores, onSavePhotoScan }) {
           </div>
         </div>
       ) : (
-        <button
-          onClick={() => fileInput.current && fileInput.current.click()}
-          className="w-full flex items-center justify-center gap-2 p-2.5 rounded-xl bg-slate-900 border border-slate-700 text-slate-300 text-sm font-bold hover:text-white"
-        >
-          <Camera size={16} /> Remplir depuis une photo de l'écran
-        </button>
+        <div className="space-y-1.5">
+          <p className="text-xs font-bold text-slate-400 text-center">Remplir depuis une photo de l'écran</p>
+          <div className="flex gap-2">
+            <button type="button" onClick={() => cameraInput.current && cameraInput.current.click()} className="flex-1 flex items-center justify-center gap-2 p-2.5 rounded-xl bg-slate-900 border border-slate-700 text-slate-300 text-sm font-bold hover:text-white">
+              <Camera size={16} /> Caméra
+            </button>
+            <button type="button" onClick={() => galleryInput.current && galleryInput.current.click()} className="flex-1 flex items-center justify-center gap-2 p-2.5 rounded-xl bg-slate-900 border border-slate-700 text-slate-300 text-sm font-bold hover:text-white">
+              <ImageIcon size={16} /> Galerie
+            </button>
+          </div>
+        </div>
       )}
       {scanError && <p className="text-xs text-rose-400 text-center">{scanError}</p>}
       {rows.some(r => r.scan) && !scan && (
