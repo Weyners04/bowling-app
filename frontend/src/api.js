@@ -21,7 +21,17 @@ export class ApiError extends Error {
   }
 }
 
+// En démo, aucune requête ne part : l'API est simulée dans le navigateur
+const demo = process.env.REACT_APP_DEMO === 'true' ? require('./demoApi') : null;
+
 export async function request(path, { method = 'GET', body, code } = {}) {
+  if (demo) {
+    try {
+      return await demo.demoRequest(path, { method, body, code });
+    } catch (err) {
+      throw new ApiError(err.message, err.status || 500);
+    }
+  }
   const headers = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (code) headers['X-Group-Code'] = code;

@@ -1,52 +1,76 @@
 import { useState } from 'react';
+import ScoreSheet from './ScoreSheet';
+import { useGameDate, GameDateControls } from './GameDate';
 
-function nowTime() {
-  const now = new Date();
-  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+function validScore(v) {
+  const n = parseInt(v, 10);
+  return !isNaN(n) && n >= 0 && n <= 300;
 }
 
-function todayStr() {
-  return new Date().toISOString().split('T')[0];
-}
+const inputCls = "w-full p-4 bg-slate-900 rounded-2xl border border-slate-700 outline-none focus:ring-2 ring-cyan-500 text-white";
 
-export default function AddScore({ players, onAddScore }) {
+const MODES = [
+  { id: 'simple', label: 'Simple' },
+  { id: 'sheet', label: 'Tableau' },
+];
+
+export default function AddScore({ players, onAddScore, onAddScores }) {
+  const [mode, setMode] = useState('simple');
   const [pId, setPId] = useState('');
   const [val, setVal] = useState('');
-  const [isToday, setIsToday] = useState(true);
-  const [mDate, setMDate] = useState(todayStr);
-  const [mTime, setMTime] = useState(nowTime);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [dateError, setDateError] = useState('');
+  const gameDate = useGameDate();
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!pId || !val) return;
-    const scoreNum = parseInt(val, 10);
-    if (isNaN(scoreNum) || scoreNum < 0 || scoreNum > 300) return;
-
-    const finalDate = isToday
-      ? new Date().toISOString()
-      : new Date(`${mDate}T${mTime}:00`).toISOString();
-
-    if (!isToday && new Date(finalDate) > new Date()) {
-      setDateError("La date ne peut pas être dans le futur");
-      return;
-    }
-    setDateError('');
+    if (!pId || !validScore(val)) return;
+    const finalDate = gameDate.resolve();
+    if (!finalDate) return;
 
     setIsSubmitting(true);
-    await onAddScore({ playerId: pId, score: scoreNum, date: finalDate });
+    await onAddScore({ playerId: pId, score: parseInt(val, 10), date: finalDate });
     setVal('');
     setIsSubmitting(false);
   };
 
+  const submitCls = "w-full bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 disabled:cursor-not-allowed p-4 rounded-2xl font-black text-lg shadow-lg active:scale-95 transition-all mt-4 uppercase tracking-widest";
+
+  const header = (
+    <div className="flex items-center justify-between gap-3">
+      <h2 className="text-xl font-black text-cyan-400">Nouvelle Partie</h2>
+      <div className="flex bg-slate-900 rounded-xl p-1 border border-slate-700">
+        {MODES.map(m => (
+          <button
+            key={m.id}
+            type="button"
+            onClick={() => setMode(m.id)}
+            className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase transition-colors ${
+              mode === m.id ? 'bg-cyan-600 text-white' : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            {m.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+
+  if (mode === 'sheet') {
+    return (
+      <div className="bg-slate-800 p-4 rounded-3xl border border-slate-700 space-y-4 shadow-2xl animate-in fade-in duration-300">
+        {header}
+        <ScoreSheet players={players} onAddScores={onAddScores} />
+      </div>
+    );
+  }
+
   return (
     <form onSubmit={submit} className="bg-slate-800 p-6 rounded-3xl border border-slate-700 space-y-4 shadow-2xl animate-in fade-in zoom-in-95 duration-300 max-w-md mx-auto">
-      <h2 className="text-xl font-black text-cyan-400 mb-2">Nouvelle Partie</h2>
+      {header}
       <select
         value={pId}
         onChange={e => setPId(e.target.value)}
-        className="w-full p-4 bg-slate-900 rounded-2xl border border-slate-700 outline-none focus:ring-2 ring-cyan-500 text-white appearance-none"
+        className={`${inputCls} appearance-none`}
       >
         <option value="">Sélectionner un joueur</option>
         {players.map(p => <option key={p.id} value={p.id}>{p.emoji} {p.name}</option>)}
@@ -58,41 +82,10 @@ export default function AddScore({ players, onAddScore }) {
         placeholder="Score (0-300)"
         min="0"
         max="300"
-        className="w-full p-4 bg-slate-900 rounded-2xl border border-slate-700 outline-none text-white text-xl font-bold"
+        className={`${inputCls} text-xl font-bold`}
       />
-      <div
-        className="flex items-center gap-3 p-3 bg-slate-900/50 rounded-xl cursor-pointer"
-        onClick={() => { setIsToday(!isToday); setDateError(''); }}
-      >
-        <input type="checkbox" checked={isToday} readOnly className="w-5 h-5 accent-cyan-500 rounded" />
-        <label className="text-sm text-slate-400 font-bold uppercase tracking-tighter">Joué à l'instant</label>
-      </div>
-      {!isToday && (
-        <div className="space-y-2 animate-in slide-in-from-top-2 duration-300">
-          <div className="grid grid-cols-2 gap-2">
-            <input
-              type="date"
-              value={mDate}
-              max={todayStr()}
-              onChange={e => { setMDate(e.target.value); setDateError(''); }}
-              className="p-3 bg-slate-900 rounded-xl border border-slate-700 text-sm text-white outline-none"
-            />
-            <input
-              type="time"
-              value={mTime}
-              onChange={e => { setMTime(e.target.value); setDateError(''); }}
-              className="p-3 bg-slate-900 rounded-xl border border-slate-700 text-sm text-white outline-none"
-            />
-          </div>
-          {dateError && (
-            <p className="text-rose-400 text-xs font-bold px-1">{dateError}</p>
-          )}
-        </div>
-      )}
-      <button
-        disabled={isSubmitting || !pId || !val}
-        className="w-full bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 disabled:cursor-not-allowed p-4 rounded-2xl font-black text-lg shadow-lg active:scale-95 transition-all mt-4 uppercase tracking-widest"
-      >
+      <GameDateControls state={gameDate} />
+      <button disabled={isSubmitting || !pId || !val} className={submitCls}>
         {isSubmitting ? 'Enregistrement...' : 'Enregistrer'}
       </button>
     </form>

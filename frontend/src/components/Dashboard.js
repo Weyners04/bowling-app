@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import { TrendingUp, Clock, Trash2 } from 'lucide-react';
 import { tailwindColorMap } from '../constants';
+import { summarizeGames } from '../bowling';
 
 const GRAPH_W = 600;
 const GRAPH_H = 250;
@@ -43,7 +44,9 @@ export default function Dashboard({ players, scores, canEdit, onSelectPlayer, on
       const total = pScores.reduce((a, b) => a + b.score, 0);
       const avg = pScores.length ? Math.round(total / pScores.length) : 0;
 
-      return { ...p, total, avg, history: dailyHistory, rawCount: pScores.length };
+      const detail = summarizeGames(pScores.filter(s => s.frames));
+
+      return { ...p, total, avg, history: dailyHistory, rawCount: pScores.length, detail };
     }).sort((a, b) => b.avg - a.avg);
   }, [players, filteredScores]);
 
@@ -162,6 +165,12 @@ export default function Dashboard({ players, scores, canEdit, onSelectPlayer, on
               <div>
                 <h3 className="font-bold">{p.name}</h3>
                 <p className="text-[10px] text-slate-500 uppercase">{p.rawCount} partie{p.rawCount > 1 ? 's' : ''}</p>
+                {p.detail && (
+                  <p className="text-[10px] font-bold mt-0.5">
+                    <span className="text-amber-300">{p.detail.strikePct ?? 0}% strikes</span>
+                    {p.detail.sparePct !== null && <span className="text-cyan-400"> · {p.detail.sparePct}% spares</span>}
+                  </p>
+                )}
               </div>
             </div>
             <div className="text-right">

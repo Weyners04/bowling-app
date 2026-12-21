@@ -89,6 +89,24 @@ export default function GroupView({ groupId, onLeave, showToast }) {
     write(`${base}/players`, { method: 'POST', body: { name, color, emoji } }, "Joueur ajouté");
   const handleAddScore = (newScore) =>
     write(`${base}/scores`, { method: 'POST', body: newScore }, "Score enregistré");
+  // Plusieurs scores d'un coup (lecture photo) : un seul rechargement et un seul message à la fin
+  const handleAddScores = async (list) => {
+    let saved = 0;
+    try {
+      for (const item of list) {
+        await request(`${base}/scores`, { method: 'POST', body: item, code });
+        saved += 1;
+      }
+      showToast(saved > 1 ? `${saved} scores enregistrés` : "Score enregistré", 'success');
+      return true;
+    } catch (err) {
+      if (err.status === 401) lock();
+      showToast(saved ? `${saved} enregistré(s), puis : ${err.message}` : err.message);
+      return false;
+    } finally {
+      await fetchData();
+    }
+  };
   const handleDeleteScore = (id) =>
     write(`${base}/scores/${encodeURIComponent(id)}`, { method: 'DELETE' });
   const handleDeletePlayer = (id) =>
@@ -165,7 +183,7 @@ export default function GroupView({ groupId, onLeave, showToast }) {
               ? <PlayerStats player={selectedPlayer} scores={scores} canEdit={canEdit} onBack={() => setSelectedPlayer(null)} onDeleteScore={handleDeleteScore} />
               : <Dashboard players={players} scores={scores} canEdit={canEdit} onSelectPlayer={setSelectedPlayer} onDeleteScore={handleDeleteScore} />
           )}
-          {activeTab === 'add-score' && (canEdit ? <AddScore players={players} onAddScore={handleAddScore} /> : unlockPrompt)}
+          {activeTab === 'add-score' && (canEdit ? <AddScore players={players} onAddScore={handleAddScore} onAddScores={handleAddScores} /> : unlockPrompt)}
           {activeTab === 'players' && (
             <div className="space-y-6">
               {!canEdit && unlockPrompt}
