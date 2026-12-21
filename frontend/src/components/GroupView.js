@@ -13,7 +13,6 @@ export default function GroupView({ groupId, onLeave, showToast }) {
   const [group, setGroup] = useState(null);
   const [players, setPlayers] = useState([]);
   const [scores, setScores] = useState([]);
-  const [features, setFeatures] = useState({});
   const [isLoading, setIsLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [code, setCode] = useState(() => getStoredCode(groupId));
@@ -31,7 +30,6 @@ export default function GroupView({ groupId, onLeave, showToast }) {
       setGroup(data.group);
       setPlayers(data.players || []);
       setScores(data.scores || []);
-      setFeatures(data.features || {});
     } catch (err) {
       if (err.status === 404) setNotFound(true);
       else showToast("Impossible de charger les données");
@@ -107,16 +105,6 @@ export default function GroupView({ groupId, onLeave, showToast }) {
       return false;
     } finally {
       await fetchData();
-    }
-  };
-  const handleScanScores = async (image, mediaType) => {
-    try {
-      const data = await request(`${base}/scan-scores`, { method: 'POST', body: { image, mediaType }, code });
-      return data.rows || [];
-    } catch (err) {
-      if (err.status === 401) lock();
-      showToast(err.message);
-      return null;
     }
   };
   const handleDeleteScore = (id) =>
@@ -195,7 +183,7 @@ export default function GroupView({ groupId, onLeave, showToast }) {
               ? <PlayerStats player={selectedPlayer} scores={scores} canEdit={canEdit} onBack={() => setSelectedPlayer(null)} onDeleteScore={handleDeleteScore} />
               : <Dashboard players={players} scores={scores} canEdit={canEdit} onSelectPlayer={setSelectedPlayer} onDeleteScore={handleDeleteScore} />
           )}
-          {activeTab === 'add-score' && (canEdit ? <AddScore players={players} canScan={!!features.photoScan} onAddScore={handleAddScore} onAddScores={handleAddScores} onScanScores={handleScanScores} /> : unlockPrompt)}
+          {activeTab === 'add-score' && (canEdit ? <AddScore players={players} onAddScore={handleAddScore} onAddScores={handleAddScores} /> : unlockPrompt)}
           {activeTab === 'players' && (
             <div className="space-y-6">
               {!canEdit && unlockPrompt}

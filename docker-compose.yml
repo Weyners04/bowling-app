@@ -7,7 +7,6 @@ services:
     restart: always
     environment:
       - ADMIN_CODE=${ADMIN_CODE:-}
-      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
       - LEGACY_GROUP_NAME=${LEGACY_GROUP_NAME:-}
       - LEGACY_GROUP_EMOJI=${LEGACY_GROUP_EMOJI:-}
       - LEGACY_GROUP_CODE=${LEGACY_GROUP_CODE:-}

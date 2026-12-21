@@ -96,7 +96,7 @@ export async function demoRequest(path, { method = 'GET', body, code } = {}) {
     const players = db.players.filter(p => p.groupId === group.id);
     const ids = players.map(p => p.id);
     const scores = db.scores.filter(s => ids.includes(s.playerId)).sort((a, b) => b.date.localeCompare(a.date));
-    return { group: publicGroup(group), players, scores, features: { photoScan: false } };
+    return { group: publicGroup(group), players, scores };
   }
 
   if (code !== group.code) throw new DemoError('Code incorrect', 401);

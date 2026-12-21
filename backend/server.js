@@ -2,7 +2,6 @@ const express = require("express");
 const cors = require("cors");
 const crypto = require("crypto");
 const { db, newId, hashCode, checkCode } = require("./database");
-const { scanScores, ScanError, scanEnabled } = require("./scoreScanner");
 const { isValidGame, isValidSplits, gameScore } = require("./bowling");
 
 const app = express();
@@ -13,8 +12,6 @@ const ADMIN_CODE = process.env.ADMIN_CODE || "";
 const VALID_COLORS = ['blue', 'red', 'emerald', 'yellow', 'purple', 'pink'];
 
 app.use(cors({ origin: CORS_ORIGIN }));
-// La route de lecture photo reçoit une image en base64 : limite plus large, montée avant le parseur global
-app.use("/api/groups/:groupId/scan-scores", express.json({ limit: "8mb" }));
 app.use(express.json());
 
 // L'app est derrière Cloudflare → Caddy → nginx : l'IP du client arrive dans les en-têtes
@@ -41,8 +38,6 @@ function createLimiter(max, windowMs) {
 
 const failedCodes = createLimiter(10, 15 * 60 * 1000);
 const groupCreations = createLimiter(5, 60 * 60 * 1000);
-// Chaque lecture photo est un appel payant à l'API Claude
-const scoreScans = createLimiter(30, 60 * 60 * 1000);
 
 function isAdminCode(code) {
   if (!ADMIN_CODE || !code) return false;
@@ -152,7 +147,6 @@ app.get("/api/groups/:groupId/data", loadGroup, (req, res) => {
         frames: s.frames ? JSON.parse(s.frames) : null,
         splits: s.splits ? JSON.parse(s.splits) : null,
       })),
-      features: { photoScan: scanEnabled },
     });
   } catch {
     res.status(500).json({ error: "Failed to fetch data" });
@@ -240,27 +234,6 @@ app.post("/api/groups/:groupId/scores", loadGroup, requireCode, (req, res) => {
     res.json({ success: true });
   } catch {
     res.status(500).json({ error: "Failed to add score" });
-  }
-});
-
-app.post("/api/groups/:groupId/scan-scores", loadGroup, requireCode, async (req, res) => {
-  try {
-    const ip = clientIp(req);
-    if (scoreScans.blocked(ip))
-      return res.status(429).json({ error: "Trop de photos analysées, réessaie plus tard" });
-
-    const { image, mediaType } = req.body;
-    if (typeof image !== 'string' || !image || typeof mediaType !== 'string')
-      return res.status(400).json({ error: "Image manquante" });
-
-    const players = db.prepare("SELECT id, name FROM players WHERE groupId = ?").all(req.group.id);
-    scoreScans.record(ip);
-    const rows = await scanScores({ image, mediaType, players });
-    res.json({ rows });
-  } catch (err) {
-    if (err instanceof ScanError) return res.status(err.status).json({ error: err.message });
-    console.error(err);
-    res.status(500).json({ error: "Impossible d'analyser la photo" });
   }
 });
 
