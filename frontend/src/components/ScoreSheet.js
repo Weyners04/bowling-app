@@ -130,12 +130,26 @@ export default function ScoreSheet({ players, onAddScores }) {
     }
   };
 
+  // Effacer, comme sur un clavier : une case remplie est vidée ; une case vide renvoie à la
+  // case précédente du joueur, qui est vidée à son tour.
   const clearSelected = () => {
     if (!sel) return;
-    const { row, f, r } = sel;
-    const frames = rows[row].frames.map((fr, g) => (g === f ? fr.slice(0, r) : fr));
-    updateRow(row, { frames, splits: cleanSplits(rows[row].splits, frames), scan: reviewed(rows[row].scan, f) });
-    setSplitOn(false);
+    const { row } = sel;
+    let { f, r } = sel;
+    const current = rows[row].frames;
+    if (r >= current[f].length) {
+      if (r > 0) r -= 1;
+      else if (f > 0) {
+        f -= 1;
+        r = Math.max(0, current[f].length - 1);
+      } else return;
+    }
+    const frames = current.map((fr, g) => (g === f ? fr.slice(0, r) : fr));
+    const rowsNow = rows.map((rw, j) => (j === row
+      ? { ...rw, frames, splits: cleanSplits(rw.splits, frames), scan: reviewed(rw.scan, f) }
+      : rw));
+    setRows(rowsNow);
+    select({ row, f, r }, rowsNow);
   };
 
   // Sur une case déjà remplie, le bouton marque ou retire le split ; sur une case vide, il vaut pour le prochain chiffre
