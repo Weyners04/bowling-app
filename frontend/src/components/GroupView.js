@@ -107,6 +107,14 @@ export default function GroupView({ groupId, onLeave, showToast }) {
       await fetchData();
     }
   };
+  // Archive d'une photo lue (pas en démo : rien n'y est envoyé) ; en cas d'échec, la partie reste enregistrée
+  const handleSavePhotoScan = async (body) => {
+    try {
+      await request(`${base}/photo-scans`, { method: 'POST', body, code });
+    } catch (err) {
+      showToast(`Photo non gardée : ${err.message}`);
+    }
+  };
   const handleDeleteScore = (id) =>
     write(`${base}/scores/${encodeURIComponent(id)}`, { method: 'DELETE' });
   const handleDeletePlayer = (id) =>
@@ -183,7 +191,7 @@ export default function GroupView({ groupId, onLeave, showToast }) {
               ? <PlayerStats player={selectedPlayer} scores={scores} canEdit={canEdit} onBack={() => setSelectedPlayer(null)} onDeleteScore={handleDeleteScore} />
               : <Dashboard players={players} scores={scores} canEdit={canEdit} onSelectPlayer={setSelectedPlayer} onDeleteScore={handleDeleteScore} />
           )}
-          {activeTab === 'add-score' && (canEdit ? <AddScore players={players} onAddScore={handleAddScore} onAddScores={handleAddScores} /> : unlockPrompt)}
+          {activeTab === 'add-score' && (canEdit ? <AddScore players={players} onAddScore={handleAddScore} onAddScores={handleAddScores} onSavePhotoScan={process.env.REACT_APP_DEMO === 'true' ? undefined : handleSavePhotoScan} /> : unlockPrompt)}
           {activeTab === 'players' && (
             <div className="space-y-6">
               {!canEdit && unlockPrompt}

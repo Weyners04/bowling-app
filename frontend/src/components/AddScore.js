@@ -14,7 +14,7 @@ const MODES = [
   { id: 'sheet', label: 'Tableau' },
 ];
 
-export default function AddScore({ players, onAddScore, onAddScores }) {
+export default function AddScore({ players, onAddScore, onAddScores, onSavePhotoScan }) {
   const [mode, setMode] = useState('simple');
   const [pId, setPId] = useState('');
   const [val, setVal] = useState('');
@@ -59,7 +59,7 @@ export default function AddScore({ players, onAddScore, onAddScores }) {
     return (
       <div className="bg-slate-800 p-4 rounded-3xl border border-slate-700 space-y-4 shadow-2xl animate-in fade-in duration-300">
         {header}
-        <ScoreSheet players={players} onAddScores={onAddScores} />
+        <ScoreSheet players={players} onAddScores={onAddScores} onSavePhotoScan={onSavePhotoScan} />
       </div>
     );
   }

@@ -147,6 +147,21 @@ function refineQuad(src, quad, rows) {
   return [corner(top.a, left.a), corner(top.b, right.a), corner(bottom.b, right.b), corner(bottom.a, left.b)];
 }
 
+// La grille redressée en JPEG (data URL), pour l'archive des photos lues
+function gridJpeg(grid) {
+  const c = makeCanvas(grid.W, grid.H);
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(grid.W, grid.H);
+  for (let i = 0; i < grid.W * grid.H; i++) {
+    img.data[i * 4] = grid.rgb[i * 3];
+    img.data[i * 4 + 1] = grid.rgb[i * 3 + 1];
+    img.data[i * 4 + 2] = grid.rgb[i * 3 + 2];
+    img.data[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  return c.toDataURL('image/jpeg', 0.92);
+}
+
 // Seuil d'Otsu sur un histogramme de 256 valeurs
 function otsu(hist, lo = 0, hi = 255) {
   let total = 0;
@@ -437,7 +452,8 @@ async function readRow(worker, grid, row, lightText) {
 export async function scanGrid(image, quad, rows, { tesseract, paths, onProgress = () => {} }) {
   onProgress('Redressement de la photo', 0.05);
   const src = loadPixels(image);
-  const grid = rectify(src, refineQuad(src, refineQuad(src, quad, rows), rows), rows);
+  const refinedQuad = refineQuad(src, refineQuad(src, quad, rows), rows);
+  const grid = rectify(src, refinedQuad, rows);
   onProgress('Chargement du lecteur', 0.15);
   const worker = await tesseract.createWorker('eng', 1, { ...paths, workerBlobURL: false });
   try {
@@ -477,7 +493,7 @@ export async function scanGrid(image, quad, rows, { tesseract, paths, onProgress
       };
     });
     onProgress('Terminé', 1);
-    return { players };
+    return { players, refinedQuad, grid: gridJpeg(grid) };
   } finally {
     await worker.terminate();
   }
