@@ -48,7 +48,8 @@ async function seedDemoLanguage(base) {
 
 // Lit la grille d'un écran de score : image chargée par loadImage, quad les 4 coins de la
 // grille des 10 tours (haut-gauche, haut-droite, bas-droite, bas-gauche, en pixels de l'image),
-// rows le nombre de joueurs. Renvoie { players: [{ frames, splits, doubtful, confident, readScore }] }.
+// rows le nombre de joueurs. Renvoie { players: [{ frames, splits, doubtful, confident, readScore }],
+// refinedQuad (coins recalés), grid (grille redressée en JPEG) }.
 export async function readScoreGrid(image, quad, rows, onProgress) {
   const tesseract = await import('tesseract.js');
   const base = new URL(`${process.env.PUBLIC_URL || ''}/tesseract/`, window.location.href).href;
@@ -58,4 +59,14 @@ export async function readScoreGrid(image, quad, rows, onProgress) {
     paths: { workerPath: `${base}worker.min.js`, corePath: base, langPath: base },
     onProgress,
   });
+}
+
+// Photo d'origine en JPEG pleine taille, déjà tournée dans le bon sens (les coins de la grille
+// sont repérés sur cette image) et sans métadonnées (ni position GPS, ni appareil).
+export function originalJpeg(image) {
+  const c = document.createElement('canvas');
+  c.width = image.width;
+  c.height = image.height;
+  c.getContext('2d').drawImage(image, 0, 0);
+  return c.toDataURL('image/jpeg', 0.92);
 }

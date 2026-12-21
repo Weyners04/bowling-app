@@ -3,6 +3,7 @@ const cors = require("cors");
 const crypto = require("crypto");
 const { db, newId, hashCode, checkCode } = require("./database");
 const { isValidGame, isValidSplits, gameScore } = require("./bowling");
+const { saveScan, ArchiveError } = require("./photoArchive");
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -12,6 +13,8 @@ const ADMIN_CODE = process.env.ADMIN_CODE || "";
 const VALID_COLORS = ['blue', 'red', 'emerald', 'yellow', 'purple', 'pink'];
 
 app.use(cors({ origin: CORS_ORIGIN }));
+// Archive des photos lues : la photo d'origine est envoyée en base64, limite plus large
+app.use("/api/groups/:groupId/photo-scans", express.json({ limit: "25mb" }));
 app.use(express.json());
 
 // L'app est derrière Cloudflare → Caddy → nginx : l'IP du client arrive dans les en-têtes
@@ -38,6 +41,7 @@ function createLimiter(max, windowMs) {
 
 const failedCodes = createLimiter(10, 15 * 60 * 1000);
 const groupCreations = createLimiter(5, 60 * 60 * 1000);
+const photoScans = createLimiter(60, 60 * 60 * 1000);
 
 function isAdminCode(code) {
   if (!ADMIN_CODE || !code) return false;
@@ -234,6 +238,21 @@ app.post("/api/groups/:groupId/scores", loadGroup, requireCode, (req, res) => {
     res.json({ success: true });
   } catch {
     res.status(500).json({ error: "Failed to add score" });
+  }
+});
+
+// Garde la photo d'une partie lue avec le tableau proposé et le tableau final enregistré
+app.post("/api/groups/:groupId/photo-scans", loadGroup, requireCode, (req, res) => {
+  const ip = clientIp(req);
+  if (photoScans.blocked(ip)) return res.status(429).json({ error: "Trop de photos envoyées, réessaie plus tard" });
+  try {
+    photoScans.record(ip);
+    const id = saveScan(req.group, req.body || {});
+    res.json({ success: true, id });
+  } catch (err) {
+    if (err instanceof ArchiveError) return res.status(400).json({ error: err.message });
+    console.error(err);
+    res.status(500).json({ error: "Impossible de garder la photo" });
   }
 });
 

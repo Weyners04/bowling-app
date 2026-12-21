@@ -44,7 +44,13 @@ function nextEmptySlot(frames, f) {
   return null;
 }
 
-export default function ScoreSheet({ players, onAddScores }) {
+// Garder les photos lues (archive pour améliorer la lecture) : oui par défaut, réglable sur l'appareil
+const KEEP_PHOTOS = 'striketracker:keep-photos';
+const readKeepPhotos = () => {
+  try { return localStorage.getItem(KEEP_PHOTOS) !== 'no'; } catch { return true; }
+};
+
+export default function ScoreSheet({ players, onAddScores, onSavePhotoScan }) {
   const [rows, setRows] = useState(() => [newRow()]);
   // Case sélectionnée : { row, f, r }
   const [sel, setSelState] = useState({ row: 0, f: 0, r: 0 });
@@ -73,6 +79,14 @@ export default function ScoreSheet({ players, onAddScores }) {
     }
   };
 
+  // Dernière lecture photo : de quoi l'archiver avec le tableau final à l'enregistrement
+  const [capture, setCapture] = useState(null);
+  const [keepPhotos, setKeepPhotos] = useState(readKeepPhotos);
+  const toggleKeepPhotos = (on) => {
+    setKeepPhotos(on);
+    try { localStorage.setItem(KEEP_PHOTOS, on ? 'yes' : 'no'); } catch { /* réglage gardé le temps de la session */ }
+  };
+
   const readGrid = async (quad, count) => {
     const image = picking;
     setPicking(null);
@@ -84,9 +98,10 @@ export default function ScoreSheet({ players, onAddScores }) {
         ...newRow(rows[i] ? rows[i].playerId : ''),
         frames: p.frames || emptyGame(),
         splits: p.frames ? p.splits : [],
-        scan: { confident: p.confident, readScore: p.readScore, doubtful: p.frames ? p.doubtful : [] },
+        scan: { line: i, confident: p.confident, readScore: p.readScore, doubtful: p.frames ? p.doubtful : [] },
       }));
       setRows(read);
+      setCapture({ image, quad, rows: count, result });
       select(null, read);
     } catch (err) {
       setScanError(err.message || 'Lecture impossible.');
@@ -186,6 +201,29 @@ export default function ScoreSheet({ players, onAddScores }) {
   else if (new Set(usedIds).size !== usedIds.length) hint = "Un joueur apparaît sur deux lignes.";
   else if (complete.length < rows.length) hint = "Termine les 10 tours de chaque joueur.";
 
+  // Envoie la photo, l'écran recadré, le tableau proposé et le tableau final (sans bloquer la saisie)
+  const archivePhoto = async (cap, finalRows) => {
+    try {
+      const { originalJpeg } = await import('../ocr');
+      await onSavePhotoScan({
+        original: originalJpeg(cap.image),
+        grid: cap.result.grid,
+        width: cap.image.width,
+        height: cap.image.height,
+        quad: cap.quad,
+        refinedQuad: cap.result.refinedQuad,
+        rows: cap.rows,
+        proposed: cap.result.players.map(p => ({
+          frames: p.frames, splits: p.splits || [], doubtful: p.doubtful || [], confident: p.confident,
+          readScore: p.readScore, totals: p.totals, observations: p.observations,
+        })),
+        final: finalRows.map(r => ({ line: r.scan ? r.scan.line : null, playerId: r.playerId, frames: r.frames, splits: r.splits })),
+      });
+    } catch {
+      // L'archive est un plus : la partie est déjà enregistrée
+    }
+  };
+
   const submit = async () => {
     if (!ready) return;
     const date = gameDate.resolve();
@@ -193,7 +231,9 @@ export default function ScoreSheet({ players, onAddScores }) {
     setIsSubmitting(true);
     const ok = await onAddScores(rows.map(r => ({ playerId: r.playerId, frames: r.frames, splits: r.splits, date })));
     setIsSubmitting(false);
+    if (ok && capture && keepPhotos && onSavePhotoScan) archivePhoto(capture, rows);
     if (ok) {
+      setCapture(null);
       // On garde les mêmes joueurs pour la partie suivante
       setRows(rs => rs.map(r => newRow(r.playerId)));
       select({ row: 0, f: 0, r: 0 }, []);
@@ -231,6 +271,12 @@ export default function ScoreSheet({ players, onAddScores }) {
         <p className="text-[11px] text-slate-500 text-center">
           Lecture automatique : vérifie chaque ligne avant d'enregistrer, tu peux corriger n'importe quelle case.
         </p>
+      )}
+      {capture && !scan && onSavePhotoScan && (
+        <label className="flex items-center justify-center gap-2 text-[11px] text-slate-400">
+          <input type="checkbox" checked={keepPhotos} onChange={e => toggleKeepPhotos(e.target.checked)} className="w-4 h-4 accent-cyan-500" />
+          Garder la photo et la lecture pour améliorer la reconnaissance
+        </label>
       )}
       <div className="overflow-x-auto pb-1">
         <table className="border-collapse text-white">
